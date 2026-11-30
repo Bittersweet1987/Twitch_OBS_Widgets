@@ -2,6 +2,17 @@
 
 Versionsschema `x.y.z`: Jedes Update erhöht `z`. `y` und `x` werden nur auf ausdrückliche Anweisung erhöht.
 
+## 1.1.0
+Erste stabile Version – fasst alle Verbesserungen der 1.0.x-Reihe zusammen:
+- Windows-App mit eigenem Fenster, Symbol im Infobereich und automatischen Updates über GitHub (Overlay in OBS lädt sich nach Updates selbst neu).
+- Twitch-Anmeldung per Knopfdruck, erneuert sich automatisch.
+- Neue Einstellungsseite mit Seitenleiste, Statusanzeigen und automatischem Speichern; Test-Raid-Werte bleiben erhalten.
+- OBS-Einrichtung per Klick: neue Szene samt Quelle oder Quelle in eine oder mehrere bestehende Szenen (scrollbare Szenenliste).
+- Ruhiger Ablauf mit einstellbarem Tempo (Dauer wird live angezeigt) und zügigem Einsteigen.
+- Klang: Gong mit Bahnhofsdurchsage, Dampfpfeife, Schienenstöße – keine Motor- oder Hintergrundgeräusche.
+- Stationsschild nur mit dem frei wählbaren Bahnhofsnamen, Lokführer bei jedem Raid anders.
+- Robuster Start: Belegt ein anderes Programm den Port, nennt die App es beim Namen.
+
 ## 1.0.5
 - Absolute Stille zwischen den Ereignissen: Hintergrundgeräusche (auch Vogelzwitschern) entfernt. Kein Brummton mehr beim Einsteigen, kein Bremsquietschen mehr.
 - Das OBS-Overlay lädt sich nach einem Update automatisch neu (sobald keine Animation läuft). Vorher lief in OBS bis zum manuellen Neuladen noch der alte Code weiter.
