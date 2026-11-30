@@ -52,7 +52,7 @@ if (dry) { console.log(`Probelauf fertig: ${zip}`); process.exit(0); }
 
 // 3) Quellcode ins Repo spiegeln (ohne Laufzeitdaten und Build-Ergebnisse)
 const target = path.join(repo, 'RaidTrain');
-const include = ['app.json', 'package.json', 'README.md', 'CHANGELOG.md', 'Start-RaidTrain.cmd', '.gitignore', 'server', 'public', 'launcher', 'tools', 'test'];
+const include = ['app.json', 'package.json', 'README.md', 'CHANGELOG.md', 'Start-RaidTrain.cmd', '.gitignore', 'server', 'public', 'launcher', 'tools', 'test', 'docs'];
 fs.rmSync(target, { recursive: true, force: true });
 fs.mkdirSync(target, { recursive: true });
 for (const item of include) {

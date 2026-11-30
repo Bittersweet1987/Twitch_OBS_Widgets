@@ -7,6 +7,29 @@ Dann kommt das Fahrzeug, vorne fährt der Raidleader. Die Fahrgäste steigen in 
 ein, wer keinen Platz mehr im Bild hat, läuft nach rechts und steigt „dahinter“ ein. Danach fährt
 alles los: Erst zieht die Kulisse nach rechts weg, dann rollt das ganze Fahrzeug durchs Bild.
 
+![Der Zug fährt in den thailändischen Bahnhof ein](docs/ankunft-thailand.gif)
+
+## So sieht es aus
+
+**Sammeln:** Wer im Chat schreibt, läuft in den Bahnhof, die Uhr zählt herunter.
+
+![Chatter laufen in den Schweizer Bahnhof](docs/sammeln-schweiz.gif)
+
+**Einsteigen:** Die Fahrgäste steigen in zufälliger Reihenfolge ein, wer keinen Platz hat, läuft nach rechts.
+
+![Fahrgäste steigen in deutsche Busse ein](docs/einsteigen-deutschland-bus.gif)
+
+**Abfahrt:** Die Kulisse zieht weg, dann fährt die ganze Kolonne durchs Bild.
+
+![Motorräder fahren in Thailand los](docs/abfahrt-thailand-motorrad.gif)
+
+| | |
+|---|---|
+| ![Zug in Thailand](docs/zug-thailand.png) Zug – Thailand | ![Zug in der Schweiz](docs/zug-schweiz.png) Zug – Schweiz |
+| ![Bahnhof in Österreich](docs/bahnhof-oesterreich.png) Bahnhof – Österreich | ![Bus in Deutschland](docs/bus-deutschland.png) Bus – Deutschland |
+| ![Tuk-Tuks in Thailand](docs/tuktuk-thailand.png) Tuk-Tuk – Thailand | ![Saleng in Thailand](docs/saleng-thailand.png) Saleng – Thailand |
+| ![Motorräder in Österreich](docs/motorrad-oesterreich.png) Motorrad – Österreich | |
+
 ## Länder und Fahrzeuge
 
 Unter *Animation → Szene* wählst du **Land** und **Fahrzeug**, jeweils auch „Zufall“ (bei jedem Raid neu).
