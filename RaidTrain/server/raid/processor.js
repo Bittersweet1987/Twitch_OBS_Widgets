@@ -2,6 +2,7 @@
 // Wiedergabe-Warteschlange. Enthält außerdem die Test-Raid-Simulation.
 import { EventEmitter } from 'node:events';
 import { AvatarPool, leaderAvatar } from '../../public/shared/avatar-catalog.js';
+import { resolveScene } from '../../public/shared/scenes.js';
 import { DEFAULT_IGNORED_USERS } from '../settings.js';
 import { newId, LruSet } from '../util.js';
 
@@ -48,7 +49,10 @@ export class RaidProcessor extends EventEmitter {
     meta.pool = new AvatarPool();
     meta.leaderAvatar = leaderAvatar(); // bei jedem Raid ein anderer Lokführer
     meta.gather = this._wantsGather(meta);
-    if (this.announce && !meta.skipAnimation) {
+    const anim = this.settings.get().animation;
+    meta.scene = resolveScene(anim.country, anim.vehicle); // bei "Zufall" je Raid neu
+    // Bahnhofsdurchsage nur beim Zug (Bus, Tuk-Tuk & Co. kündigen sich nur mit dem Gong an)
+    if (this.announce && !meta.skipAnimation && meta.scene.vehicle === 'train') {
       meta.announceP = Promise.resolve(this.announce(v.leader.name)).catch(() => null);
       meta.announceP.then((url) => {
         meta.announceUrl = url;
@@ -58,7 +62,7 @@ export class RaidProcessor extends EventEmitter {
     if (meta.gather) {
       this.emit('gather', {
         type: 'gather-start',
-        raid: { id: v.id, leader: { ...v.leader, avatar: meta.leaderAvatar }, viewers: v.viewers, test: v.test },
+        raid: { id: v.id, leader: { ...v.leader, avatar: meta.leaderAvatar }, viewers: v.viewers, test: v.test, scene: meta.scene },
         remainingMs: Math.max(0, v.localEndsAt - Date.now()),
         windowSeconds: v.windowSeconds,
       });
@@ -81,7 +85,7 @@ export class RaidProcessor extends EventEmitter {
       const s = this.capture.open.get(v.id);
       if (!meta?.gather || !s) return [];
       return [{
-        raid: { id: v.id, leader: { ...v.leader, avatar: meta.leaderAvatar }, viewers: v.viewers, test: v.test, announce: meta.announceUrl || null },
+        raid: { id: v.id, leader: { ...v.leader, avatar: meta.leaderAvatar }, viewers: v.viewers, test: v.test, announce: meta.announceUrl || null, scene: meta.scene },
         remainingMs: Math.max(0, v.localEndsAt - Date.now()),
         windowSeconds: v.windowSeconds,
         participants: [...s.participants.values()].map((p) => ({ id: p.id, login: p.login, name: p.name, color: p.color, avatar: p.avatar })),
@@ -151,6 +155,7 @@ export class RaidProcessor extends EventEmitter {
       viewers: res.viewers,
       windowSeconds: res.windowSeconds,
       leader: { ...res.leader, avatar: meta.leaderAvatar || leaderAvatar() },
+      scene: meta.scene || resolveScene(this.settings.get().animation.country, this.settings.get().animation.vehicle),
       participants,
       capturedAt: Date.now(),
     };

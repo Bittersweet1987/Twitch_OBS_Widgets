@@ -111,7 +111,7 @@ function connect() {
 if (params.get('demo') != null) {
   import('./demo.js').then(({ demoRaid }) => {
     applySettings({
-      animation: { speed: 1, showLeaderName: true, showParticipantNames: true, background: params.get('bg') || 'transparent' },
+      animation: { speed: Number(params.get('speed') || 1), showLeaderName: true, showParticipantNames: true, background: params.get('bg') || 'transparent', country: params.get('country') || 'TH', vehicle: params.get('vehicle') || 'train' },
       audio: { enabled: !muted && params.get('sound') === '1', volume: 0.6 },
     });
     const n = params.get('demo') === '' ? 10 : Math.max(0, Number(params.get('demo')) || 0);

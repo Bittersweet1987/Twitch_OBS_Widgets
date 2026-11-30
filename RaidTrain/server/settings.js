@@ -1,6 +1,7 @@
 // Einstellungsverwaltung: Standardwerte, Validierung, dauerhafte Speicherung in data/settings.json.
 import { EventEmitter } from 'node:events';
 import { readJson, writeJsonAtomic, clamp } from './util.js';
+import { COUNTRY_IDS, VEHICLE_IDS } from '../public/shared/scenes.js';
 
 export const DEFAULT_IGNORED_USERS = [
   'nightbot', 'streamelements', 'streamlabs', 'moobot', 'fossabot', 'wizebot',
@@ -26,6 +27,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
     showParticipantNames: true,
     background: 'scene', // 'scene' = komplette Illustration, 'transparent' = nur Bahnsteig, Gleis & Zug
     stationNameEn: 'RAID JUNCTION',
+    country: 'TH', // DE | AT | CH | TH | random
+    vehicle: 'train', // train | bus | motorbike | tuktuk | saleng | random
   },
   audio: {
     enabled: true,
@@ -57,6 +60,10 @@ function str(v, fallback, max = 60) {
   if (typeof v !== 'string') return fallback;
   return v.trim().slice(0, max);
 }
+function pickId(v, allowed, fallback) {
+  return allowed.includes(v) ? v : fallback;
+}
+
 function bool(v, fallback) {
   return typeof v === 'boolean' ? v : fallback;
 }
@@ -96,6 +103,8 @@ export function sanitizeSettings(input, base = DEFAULT_SETTINGS) {
       showParticipantNames: bool(a.showParticipantNames, base.animation.showParticipantNames),
       background: a.background === 'transparent' ? 'transparent' : (a.background === 'scene' ? 'scene' : base.animation.background),
       stationNameEn: str(a.stationNameEn, base.animation.stationNameEn, 24) || DEFAULT_SETTINGS.animation.stationNameEn,
+      country: pickId(a.country, [...COUNTRY_IDS, 'random'], base.animation.country || 'TH'),
+      vehicle: pickId(a.vehicle, [...VEHICLE_IDS, 'random'], base.animation.vehicle || 'train'),
     },
     audio: {
       enabled: bool(au.enabled, base.audio.enabled),

@@ -8,24 +8,44 @@
 //     links durch, bis alle Waggons durch sind.
 // Im Leerlauf läuft keine Render-Schleife, die Leinwand ist leer und transparent.
 import { buildAvatar, releaseAvatar, drawFigure } from './avatar-render.js';
-import {
-  RAIL, LOCO, WAGON, PLATFORM_Y, PASSENGER_SCALE, LEADER_SCALE,
-  drawTrack, drawStationWide, drawClock, drawLoco, drawWagon, drawTrackside, nameTag, setStationName,
-} from './strip.js';
+import { drawScenery, drawGround, drawWire, drawTrackside, drawClock, setStationName, THEMES } from './countries.js';
+import { makeVehicle, layoutVehicle, drawHelmet, PASSENGER_SCALE } from './vehicles.js';
+import { leaderAvatar, AvatarPool } from '../shared/avatar-catalog.js';
+import { resolveScene } from '../shared/scenes.js';
 import { makeCanvas, clamp01, easeInOut, lerp, outlinedText, rr, fs, OUTLINE, UI_FONT, THAI_FONT } from './gfx.js';
 
 const H = 1080;
 const BAND_TOP = 590;
 const STOP_X = 60;
-const BUBBLES = ['Hallo!', 'Hype!', 'Choo choo!', 'Yay!', '♥', 'Zug!', 'Los geht’s!', 'Wuhu!', 'Raid!', 'Hi!'];
-const TRACKSIDE = ['palm', 'km', 'banana', 'signal', 'palm', 'km', 'palm', 'banana'];
+const BUBBLES = ['Hallo!', 'Hype!', 'Yay!', '♥', 'Los geht’s!', 'Wuhu!', 'Raid!', 'Hi!'];
+const VEHICLE_BUBBLES = { train: ['Choo choo!', 'Zug!'], bus: ['Bus!', 'Einsteigen!'], tuktuk: ['Tuk-Tuk!'], saleng: ['Saleng!'], motorbike: ['Brumm!', 'Helm auf!'] };
+const HELMETS = ['#d9483b', '#2f5fae', '#f4f4f0', '#2a2a30', '#f2c230', '#1f8a5a'];
 const MUTE = new Proxy({}, { get: () => () => {} });
 
-const STEP = WAGON.len + WAGON.gap;
+function nameTag(ctx, name, x, y, color) {
+  const text = name.length > 18 ? `${name.slice(0, 17)}…` : name;
+  outlinedText(ctx, text, x, y, { size: 22, color: color || '#ffd34d', lw: 6, weight: 900 });
+}
+
+/** Füße einer sitzenden Figur aus der Sitzangabe (Schulter-, Hüft- oder Kinnhöhe). */
+function seatFeet(av, spec, sc) {
+  const m = av.m;
+  if (spec.mode === 'hip') return spec.y - m.hipY * sc;
+  if (spec.mode === 'chin') return spec.y - (m.headCY + m.headR * m.headF) * sc;
+  return spec.y - m.shoulderY * sc;
+}
+
+const vehicleCache = new Map();
+function vehicleFor(vehicle = 'train', country = 'TH') {
+  const key = `${vehicle}/${country}`;
+  if (!vehicleCache.has(key)) vehicleCache.set(key, makeVehicle(vehicle, country));
+  return vehicleCache.get(key);
+}
 
 /** Reisegeschwindigkeit und Dauer des Kameraschwenks (Beschleunigen, dann gleichmäßig). */
-export function trainMotion({ n, width, speed }) {
-  const trainLen = LOCO.len + WAGON.gap + Math.max(n, 2) * STEP;
+export function trainMotion({ n, width, speed, vehicle = 'train', country = 'TH' }) {
+  const lay = layoutVehicle(vehicleFor(vehicle, country), n);
+  const trainLen = lay.len;
   const panDist = width + 260;
   const passDist = STOP_X + trainLen + 80;
   const v = Math.max(TIMING.cruise * speed, passDist / TIMING.maxPass);
@@ -35,19 +55,24 @@ export function trainMotion({ n, width, speed }) {
   return { v, ta, panDist, panTime, accelDist, passDist, trainLen };
 }
 
-/** Anzahl der Waggons, die beim Halt vollständig im Bild stehen. */
-export function visibleWagons({ n, width }) {
+/** Sitzplätze, die beim Halt vollständig im Bild stehen (höchstens n). */
+export function visibleWagons({ n, width, vehicle = 'train', country = 'TH' }) {
+  const lay = layoutVehicle(vehicleFor(vehicle, country), n);
   let nv = 0;
-  for (let i = 0; i < Math.max(n, 2); i++) if (STOP_X + LOCO.len + WAGON.gap + i * STEP + WAGON.len <= width - 4) nv++;
+  for (const s of lay.seats) {
+    const u = lay.units[s.unit];
+    if (STOP_X + u.x + u.len <= width - 4) nv++;
+  }
   return Math.min(nv, n);
 }
 
-/** Dauer der Zugfahrt ab Ende des Countdowns (Einfahrt, Einsteigen, Abfahrt, Durchfahrt) in Sekunden. */
-export function estimateRide({ n, width = 1920, speed = 1 }) {
-  const nv = visibleWagons({ n, width });
+/** Dauer der Fahrt ab Ende des Countdowns (Einfahrt, Einsteigen, Abfahrt, Durchfahrt) in Sekunden. */
+export function estimateRide({ n, width = 1920, speed = 1, vehicle = 'train', country = 'TH' }) {
+  if (vehicle === 'random' || country === 'random') { vehicle = 'train'; country = 'TH'; }
+  const nv = visibleWagons({ n, width, vehicle, country });
   const board = (width * 0.6) / (TIMING.walkSpeed * speed) + Math.min(TIMING.boardSpread, nv * TIMING.boardStagger) / speed + TIMING.jump / speed;
   const leave = n > nv ? width / (TIMING.leaveSpeed * speed) + TIMING.leaveSpread / speed : 0;
-  const m = trainMotion({ n, width, speed });
+  const m = trainMotion({ n, width, speed, vehicle, country });
   return (TIMING.arrive + TIMING.settle) / speed + Math.max(n ? board : 3.5 / speed, leave) + (TIMING.afterBoard + TIMING.departWait) / speed + m.panTime + m.passDist / m.v + 1;
 }
 
@@ -88,6 +113,13 @@ export class BandDirector {
     this.audio.configure(s.audio || {});
     const a = s.animation || {};
     setStationName(a.stationNameEn || 'RAID JUNCTION');
+  }
+
+  /** Land und Fahrzeug für einen Raid (vom Server festgelegt, sonst aus den Einstellungen). */
+  _scene(raid) {
+    const a = this.settings.animation || {};
+    const sc = raid.scene && raid.scene.vehicle ? raid.scene : resolveScene(a.country || 'TH', a.vehicle || 'train');
+    return resolveScene(sc.country, sc.vehicle);
   }
 
   get busy() { return !!this.st; }
@@ -186,9 +218,11 @@ export class BandDirector {
     const lctx = layer.getContext('2d');
     lctx.scale(k, k);
     lctx.translate(0, -BAND_TOP);
-    drawStationWide(lctx, LW);
+    const scene = this._scene(raid);
+    const V = vehicleFor(scene.vehicle, scene.country);
+    drawScenery(lctx, LW, scene.country, V.ground);
     return {
-      raid, LW, k, layer,
+      raid, LW, k, layer, scene, V, country: scene.country,
       speed: a.speed || 1,
       showNames: a.showParticipantNames !== false,
       showLeader: a.showLeaderName !== false,
@@ -226,7 +260,7 @@ export class BandDirector {
     const f = {
       p, av, scale,
       x: already ? tx : (fromLeft ? -70 : st.LW + 70),
-      y: PLATFORM_Y + 2 + rnd(-5, 7),
+      y: st.V.waitY + rnd(-5, 7),
       tx,
       state: already ? 'idle' : 'enter',
       t0: st.t + delay,
@@ -251,11 +285,17 @@ export class BandDirector {
   _setupTrain(st) {
     const N = st.raid.participants.length;
     st.N = N;
-    st.wagonCount = Math.max(N, 2);
-    st.step = WAGON.len + WAGON.gap;
-    st.trainLen = LOCO.len + WAGON.gap + st.wagonCount * st.step;
-    st.wagonOcc = new Array(st.wagonCount).fill(null);
-    st.leaderAv ||= buildAvatar(st.raid.leader?.avatar || {}, LEADER_SCALE * st.k * 1.05, { chibi: true, back: false });
+    st.L = layoutVehicle(st.V, N);
+    st.trainLen = st.L.len;
+    st.seatOcc = new Array(st.L.seats.length).fill(null);
+    st.leaderAv ||= buildAvatar(st.raid.leader?.avatar || {}, 1.42 * st.k * 1.05, { chibi: true, back: false });
+    // Fahrer der übrigen Einheiten (Bus, Tuk-Tuk, Saleng): kleiner, wiederverwendeter Pool
+    if (!st.npcAvs) {
+      const npc = st.L.units.find((u) => u.npc)?.npc;
+      const pool = new AvatarPool();
+      st.npcAvs = npc ? Array.from({ length: 4 }, () => buildAvatar(npc === 'cap' ? leaderAvatar() : pool.next(), PASSENGER_SCALE * st.k, { chibi: true, back: false })) : [];
+    }
+    st.helmetOf = (i) => HELMETS[(i * 7 + 3) % HELMETS.length];
     const sp = st.speed;
     st.T = {};
     st.T.arr0 = st.countEnd;
@@ -265,15 +305,15 @@ export class BandDirector {
 
   /** Grobe Gesamtdauer (für die Sicherheits-Zeitüberschreitung des Servers). */
   _estimate(st) {
-    return st.T.arr0 + estimateRide({ n: st.N, width: st.LW, speed: st.speed });
+    return st.T.arr0 + estimateRide({ n: st.N, width: st.LW, speed: st.speed, vehicle: st.V.id, country: st.country });
   }
 
   _motion(st) {
-    return trainMotion({ n: st.N, width: st.LW, speed: st.speed });
+    return trainMotion({ n: st.N, width: st.LW, speed: st.speed, vehicle: st.V.id, country: st.country });
   }
 
   _visibleWagons(st) {
-    return visibleWagons({ n: st.N, width: st.LW });
+    return visibleWagons({ n: st.N, width: st.LW, vehicle: st.V.id, country: st.country });
   }
 
   // ------------------------------------------------------------------------------------------
@@ -285,6 +325,7 @@ export class BandDirector {
     this.audio.stopAll();
     for (const f of st.figs) releaseAvatar(f.av);
     releaseAvatar(st.leaderAv);
+    for (const av of st.npcAvs || []) releaseAvatar(av);
     st.layer.width = 0;
     st.layer.height = 0;
     st.figs.length = 0;
@@ -339,7 +380,7 @@ export class BandDirector {
     // Bahnhofsdurchsage: so starten, dass sie kurz vor der Einfahrt endet (sonst nur der Gong)
     const secsLeft = st.countEnd - t;
     if (!st.events.has('announce') && secsLeft > 0) {
-      const len = st.announceUrl ? au.announcementLength?.(st.announceUrl) : null;
+      const len = st.announceUrl && st.V.id === 'train' ? au.announcementLength?.(st.announceUrl) : null;
       if (len != null && secsLeft <= len + 2) once('announce', () => au.announce(st.announceUrl));
       else if (secsLeft < 3.2) once('announce', () => au.gong());
     }
@@ -361,24 +402,22 @@ export class BandDirector {
     if (t < T.arr0) {
       st.trainX = st.LW + 120;
     } else if (t < T.arr1) {
-      once('arrive', () => { au.startEngine(); au.horn(true, 1.8); });
+      once('arrive', () => st.V.sound.arrive(au));
       const u = (t - T.arr0) / (T.arr1 - T.arr0);
       const D = st.LW + 120 - STOP_X;
       st.trainX = STOP_X + D * (1 - u) ** 2;
       worldSpeed = (2 * D * (1 - u)) / (T.arr1 - T.arr0);
       throttle = 0.25;
-      if (t > T.arr1 - 2.6 / sp) once('brake', () => au.brake(2.5 / sp));
     } else {
-      once('hiss', () => au.hiss());
+      once('hiss', () => st.V.sound.stop(au));
       st.trainX = STOP_X;
     }
 
     if (t >= T.board0 && !st.boardSched) this._scheduleBoarding(st, t);
 
     if (st.boardSched) {
-      if (t > T.board1) once('whistle', () => au.whistle());
-      if (t > T.pan0 - 1.6) once('hissGo', () => au.hiss(0.05));
-      if (t > T.pan0 - 1.4) once('hornGo', () => au.departureWhistle?.());
+      if (t > T.board1) once('whistle', () => st.V.sound.board(au));
+      if (t > T.pan0 - 1.6) once('hornGo', () => st.V.sound.depart(au));
       if (t >= T.pan0 && t < T.pan1) {
         const m = st.mot;
         const tt = t - T.pan0;
@@ -398,8 +437,8 @@ export class BandDirector {
 
     st.worldSpeed = worldSpeed;
     st.trainDist += worldSpeed * dt;
-    au.setEngine(1, throttle, worldSpeed);
-    au.rails(worldSpeed * dt, worldSpeed);
+    void throttle;
+    if (st.V.sound.rails) au.rails(worldSpeed * dt, worldSpeed);
   }
 
   _scheduleBoarding(st, t) {
@@ -415,7 +454,7 @@ export class BandDirector {
     const nv = this._visibleWagons(st);
     const boarders = order.slice(0, nv).sort((f1, f2) => f1.x - f2.x);
     const others = order.slice(nv);
-    const wagonCenter = (i) => STOP_X + LOCO.len + WAGON.gap + i * st.step + WAGON.len / 2;
+    const wagonCenter = (i) => STOP_X + st.L.seats[i].x;
     let end = t;
     const rank = boarders.map((f, i) => i).sort(() => Math.random() - 0.5);
     boarders.forEach((f, i) => {
@@ -431,7 +470,7 @@ export class BandDirector {
     });
     others.forEach((f, j) => {
       f.wagon = nv + j;
-      st.wagonOcc[f.wagon] = { fig: f, seatedAt: -1 };
+      st.seatOcc[f.wagon] = { fig: f, seatedAt: -1 };
       f.state = 'leave';
       f.t0 = t + (0.4 + j * Math.min(0.35, TIMING.leaveSpread / Math.max(1, others.length))) / sp;
       f.speed = rnd(0.9, 1.2) * TIMING.leaveSpeed * sp;
@@ -491,7 +530,8 @@ export class BandDirector {
               f.actionT = t;
               f.actionDur = f.action === 'hop' ? 0.5 : f.action === 'wave' ? 1.3 : 1.6;
               if (f.action === 'chat' && st.bubbles.length < Math.max(2, st.figs.length / 6)) {
-                st.bubbles.push({ fig: f, text: BUBBLES[Math.floor(Math.random() * BUBBLES.length)], t0: t, dur: 1.6 });
+                const pool = BUBBLES.concat(VEHICLE_BUBBLES[st.V.id] || []);
+                st.bubbles.push({ fig: f, text: pool[Math.floor(Math.random() * pool.length)], t0: t, dur: 1.6 });
               }
               f.nextMove = t + f.actionDur + rnd(0.4, 1.8);
             }
@@ -515,7 +555,7 @@ export class BandDirector {
         case 'jump':
           if (t >= f.jump1) {
             f.state = 'seated';
-            st.wagonOcc[f.wagon] = { fig: f, seatedAt: t };
+            st.seatOcc[f.wagon] = { fig: f, seatedAt: t };
           }
           break;
         case 'leave':
@@ -533,13 +573,22 @@ export class BandDirector {
   }
 
   _stepSmoke(st, t, dt) {
-    if (st.playing && st.trainX < st.LW + 40 && st.trainX + LOCO.len > -60 && st.endAt == null) {
+    if (st.playing && st.L && st.endAt == null && st.trainX < st.LW + 40) {
       const moving = (st.worldSpeed || 0) > 5;
-      const rate = moving ? 14 : 5;
-      st.smokeAcc += rate * dt;
-      while (st.smokeAcc > 1 && st.smoke.length < 70) {
-        st.smokeAcc -= 1;
-        st.smoke.push({ x: st.trainX + LOCO.stack + rnd(-4, 4), y: LOCO.top - 20, vx: rnd(10, 30), vy: rnd(-70, -45), r: 6, gr: rnd(18, 28), life: 0, max: rnd(1.1, 1.7), c: moving ? 150 : 175 });
+      for (const u of st.L.units) {
+        const ux = st.trainX + u.x;
+        if (ux > st.LW + 40) break;
+        if (ux + u.len < -60) continue;
+        const ex = st.V.exhaust(u);
+        if (!ex) continue;
+        const big = ex.kind === 'diesel';
+        u.smokeAcc = (u.smokeAcc || 0) + (big ? (moving ? 14 : 5) : moving ? 3 : 1.2) * (ex.kind === 'tiny' ? 0.6 : 1) * dt;
+        while (u.smokeAcc > 1) {
+          u.smokeAcc -= 1;
+          if (st.smoke.length >= 80) continue;
+          if (big) st.smoke.push({ x: ux + ex.dx + rnd(-4, 4), y: ex.y, vx: rnd(10, 30), vy: rnd(-70, -45), r: 6, gr: rnd(18, 28), life: 0, max: rnd(1.1, 1.7), c: moving ? 150 : 175, a: 0.75 });
+          else st.smoke.push({ x: ux + ex.dx, y: ex.y + rnd(-2, 2), vx: rnd(30, 60), vy: rnd(-22, -10), r: 3, gr: rnd(8, 14), life: 0, max: rnd(0.6, 1.0), c: 190, a: 0.4 });
+        }
       }
     }
     // Während des Kameraschwenks driftet der Rauch mit der Landschaft nach rechts
@@ -568,10 +617,11 @@ export class BandDirector {
     ctx.translate(0, slide);
 
     if (st.backdrop) {
+      const glow = (THEMES[st.country] || THEMES.TH).glow;
       const g = ctx.createLinearGradient(0, BAND_TOP + 60, 0, H);
-      g.addColorStop(0, 'rgba(255,236,190,0)');
-      g.addColorStop(0.5, 'rgba(255,236,190,0.35)');
-      g.addColorStop(1, 'rgba(160,210,150,0.55)');
+      g.addColorStop(0, glow[0]);
+      g.addColorStop(0.5, glow[1]);
+      g.addColorStop(1, glow[2]);
       ctx.fillStyle = g;
       ctx.fillRect(0, BAND_TOP + 60, LW, H - BAND_TOP - 60);
     }
@@ -582,21 +632,25 @@ export class BandDirector {
       for (let i = 0; i < 14; i++) {
         const wx = -200 - i * 360;
         const sx = wx - camX;
-        if (sx > -150 && sx < LW + 150) drawTrackside(ctx, sx, TRACKSIDE[i % TRACKSIDE.length], 87 + i);
+        if (sx > -150 && sx < LW + 150) drawTrackside(ctx, sx, i, st.country, st.V.ground);
       }
     }
     // Bahnhof
     if (-camX < LW) ctx.drawImage(st.layer, -camX, BAND_TOP, LW, H - BAND_TOP);
 
-    drawTrack(ctx, LW, -camX);
+    drawGround(ctx, LW, -camX, st.country, st.V.ground);
+    if (st.V.wire) drawWire(ctx, LW);
 
-    // Figuren auf dem Bahnsteig (hinter dem Zug)
+    // Wartende: auf dem Bahnsteig hinter dem Zug bzw. auf dem Gehweg vor der Straße
     const tags = [];
-    for (const f of st.figs) {
-      if (f.state === 'gone' || f.state === 'seated' || f.state === 'jump') continue;
-      if (t < f.t0 && f.state === 'enter') continue;
-      this._drawStationFig(ctx, st, f, tags);
-    }
+    const waiting = () => {
+      for (const f of st.figs) {
+        if (f.state === 'gone' || f.state === 'seated' || f.state === 'jump') continue;
+        if (t < f.t0 && f.state === 'enter') continue;
+        this._drawStationFig(ctx, st, f, tags);
+      }
+    };
+    if (!st.V.waitFront) waiting();
 
     // Countdown-Uhr und Aufruf
     const clockX = -camX;
@@ -604,13 +658,20 @@ export class BandDirector {
       ctx.save();
       ctx.translate(clockX, 0);
       const left = Math.max(0, st.countEnd - t);
-      drawClock(ctx, LW, left / st.countTotal, Math.ceil(left - 0.001), t);
+      drawClock(ctx, LW, left / st.countTotal, Math.ceil(left - 0.001), t, { country: st.country, ground: st.V.ground, labels: st.V.labels.clock });
       if (!st.playing || t < (st.T?.arr0 ?? 0)) this._drawCallout(ctx, st);
       ctx.restore();
     }
 
     // Zug
+    st.banner = null;
     if (st.playing) this._drawTrain(ctx, st, tags);
+    if (st.V.waitFront) {
+      waiting();
+      // Einsteigende springen von vorne auf das Fahrzeug
+      for (const f of st.figs) if (f.state === 'jump') this._drawJumper(ctx, st, f, tags);
+    }
+    if (st.banner) this._drawBanner(ctx, st);
 
     this._drawSmoke(ctx, st);
     this._drawBubbles(ctx, st);
@@ -625,7 +686,7 @@ export class BandDirector {
     const y = BAND_TOP + 120;
     outlinedText(ctx, `${name} raidet!`, x, y, { size: 30, color: '#ffd34d', lw: 7, weight: 900 });
     outlinedText(ctx, 'Schreib in den Chat, um mitzufahren!', x, y + 30, { size: 20, color: '#ffffff', lw: 5, weight: 800 });
-    outlinedText(ctx, `${n} ${n === 1 ? 'Fahrgast' : 'Fahrgäste'} am Bahnsteig`, x, y + 56, { size: 17, color: '#bff0c8', lw: 4, weight: 800 });
+    outlinedText(ctx, `${n} ${n === 1 ? 'Fahrgast' : 'Fahrgäste'} ${st.V.labels.place}`, x, y + 56, { size: 17, color: '#bff0c8', lw: 4, weight: 800 });
   }
 
   _figPose(st, f) {
@@ -660,46 +721,89 @@ export class BandDirector {
   _drawTrain(ctx, st, tags) {
     const t = st.t;
     const x0 = st.trainX;
+    const V = st.V;
     const rot = st.trainDist / 13;
-    const wx = (i) => x0 + LOCO.len + WAGON.gap + i * st.step;
-    for (let i = 0; i < st.wagonCount; i++) {
-      const x = wx(i);
-      if (x > st.LW + 20) break;
-      if (x + WAGON.len < -20) continue;
-      const occ = st.wagonOcc[i];
-      let occupant = null;
-      if (occ) {
-        const f = occ.fig;
-        const settle = occ.seatedAt >= 0 ? clamp01((t - occ.seatedAt) / 0.25) : 1;
-        occupant = { av: f.av, wave: (i + Math.floor(t / 2.5)) % 4 === 0 ? 1 : 0, sink: (1 - settle) * -8 };
-        if (st.showNames) tags.push({ name: f.p.name, color: f.p.color, x: x + WAGON.len / 2, y: WAGON.rim - 8 + (f.av.m.top - f.av.m.shoulderY) * PASSENGER_SCALE - 12 });
+    const n = st.N;
+    for (const u of st.L.units) {
+      const x = x0 + u.x;
+      if (x > st.LW + 40) break;
+      if (x + u.len < -40) continue;
+      const seat = u.seats.length ? (c, j) => this._drawSeat(c, st, u, j, x, tags) : null;
+      let driver = null;
+      if (u.driver) {
+        const av = u.index === 0 ? st.leaderAv : st.npcAvs[u.index % Math.max(1, st.npcAvs.length)];
+        if (av) driver = (c) => this._drawDriver(c, st, u, av, x);
       }
-      // springende Figur: zwischen Rückwand und Seitenwand des Waggons zeichnen
-      const jumper = st.figs.find((f) => f.state === 'jump' && f.wagon === i);
-      drawWagon(ctx, x, { rot, occupant, t, idx: i, showName: false, jumper: jumper ? (c) => this._drawJumper(c, st, jumper, tags) : null });
+      V.draw(ctx, x, u, { rot, seat, driver, t });
     }
-    if (x0 < st.LW + 40 && x0 + LOCO.len > -60) {
-      const n = st.N;
-      drawLoco(ctx, x0, {
-        t, rot: st.trainDist / 15, leaderAv: st.leaderAv,
-        leaderName: st.showLeader ? st.raid.leader?.name : null,
-        subtitle: n === 0 ? 'ist eingefahren!' : `raidet mit ${n} ${n === 1 ? 'Fahrgast' : 'Fahrgästen'}!`,
-      });
-      if (n === 0 && st.boardSched && t < st.T.board1) {
-        this._bubble(ctx, x0 + 150, LOCO.top - 120, 'Hallo …? 👀', 1);
-      }
+    if (n === 0 && st.boardSched && t < st.T.board1 && st.banner) {
+      this._bubble(ctx, st.banner.x + 60, st.banner.y - 50, 'Hallo …? 👀', 1);
     }
+  }
+
+  /** Fahrer einer Einheit (erste Einheit: Raidleader, winkt). */
+  _drawDriver(ctx, st, u, av, x) {
+    const t = st.t;
+    const d = u.driver;
+    const lead = u.index === 0;
+    const sc = d.scale || PASSENGER_SCALE;
+    const fx = x + d.dx;
+    const feetY = seatFeet(av, d, sc) + Math.sin(t * (d.bob || 3) + u.index) * 1.5;
+    ctx.save();
+    if (d.clip) { ctx.beginPath(); ctx.rect(x - 400, 0, u.len + 800, d.clip); ctx.clip(); }
+    drawFigure(ctx, av, { x: fx, y: feetY, scale: sc, facing: 1, noLegs: true, wave: lead ? 1 : 0, waveT: t + u.index });
+    ctx.restore();
+    if (st.V.helmets) drawHelmet(ctx, av, fx, feetY, sc, lead ? '#2a2a30' : st.helmetOf(u.index + 50));
+    if (lead) st.banner = { x: fx, y: feetY + (av.m.headCY - av.m.headR * av.m.headF) * sc, x0: x };
+  }
+
+  /** Fahrgast auf Sitz j der Einheit u (sitzend oder gerade hineinspringend). */
+  _drawSeat(ctx, st, u, j, x, tags) {
+    const t = st.t;
+    const gi = u.seat0 + j;
+    const spec = u.seats[j];
+    const occ = st.seatOcc[gi];
+    if (st.V.jumpInside) {
+      const jumper = st.figs.find((f) => f.state === 'jump' && f.wagon === gi);
+      if (jumper) this._drawJumper(ctx, st, jumper, tags);
+    }
+    if (!occ) return;
+    const f = occ.fig;
+    const sc = spec.scale || PASSENGER_SCALE;
+    const settle = occ.seatedAt >= 0 ? clamp01((t - occ.seatedAt) / 0.25) : 1;
+    const bob = Math.sin(t * 7 + gi * 1.7) * 1.2;
+    const sx = x + spec.dx;
+    const base = seatFeet(f.av, spec, sc);
+    const feetY = base + bob + (1 - settle) * -8;
+    drawFigure(ctx, f.av, { x: sx, y: feetY, scale: sc, facing: 1, noLegs: true, wave: (gi + Math.floor(t / 2.5)) % 4 === 0 ? 1 : 0, waveT: t + gi });
+    if (st.V.helmets) drawHelmet(ctx, f.av, sx, feetY, sc, st.helmetOf(gi));
+    if (st.showNames) tags.push({ name: f.p.name, color: f.p.color, x: sx, y: base + f.av.m.top * sc - 12 });
   }
 
   _drawJumper(ctx, st, f, tags) {
     const t = st.t;
     const u = clamp01((t - f.jump0) / (f.jump1 - f.jump0));
-    const y0 = PLATFORM_Y + 2;
-    const y1 = WAGON.rim - 8 - f.av.m.shoulderY * PASSENGER_SCALE;
+    const seat = st.L.seats[f.wagon];
+    const y0 = st.V.waitY;
+    const sc1 = seat.scale || PASSENGER_SCALE;
+    const y1 = seatFeet(f.av, seat, sc1);
     const y = lerp(y0, y1, u) - Math.sin(u * Math.PI) * 70;
     const x = f.tx - st.camX;
-    drawFigure(ctx, f.av, { x, y, scale: lerp(f.scale, PASSENGER_SCALE, u), facing: f.facing, bothUp: true, waveT: t });
-    if (st.showNames) tags.push({ name: f.p.name, color: f.p.color, x, y: y + (f.av.m.top - 12) * PASSENGER_SCALE });
+    drawFigure(ctx, f.av, { x, y, scale: lerp(f.scale, sc1, u), facing: f.facing, bothUp: true, waveT: t });
+    if (st.showNames) tags.push({ name: f.p.name, color: f.p.color, x, y: y + (f.av.m.top - 12) * sc1 });
+  }
+
+  _drawBanner(ctx, st) {
+    const b = st.banner;
+    const n = st.N;
+    const name = st.showLeader ? st.raid.leader?.name : null;
+    if (!name) return;
+    const subtitle = n === 0 ? (st.V.id === 'train' ? 'ist eingefahren!' : 'ist angekommen!') : `raidet mit ${n} ${n === 1 ? 'Fahrgast' : 'Fahrgästen'}!`;
+    ctx.font = `900 34px ${UI_FONT}`;
+    const nw = ctx.measureText(name).width;
+    const lx = Math.max(b.x0 - 20, b.x - nw / 2);
+    outlinedText(ctx, name, lx, b.y - 14, { size: 34, color: '#ffd34d', lw: 7, weight: 900, align: 'left' });
+    outlinedText(ctx, subtitle, lx + nw + 12, b.y - 15, { size: 20, color: '#ffffff', lw: 5, weight: 800, align: 'left' });
   }
 
   _drawTags(ctx, st, tags) {
@@ -711,9 +815,9 @@ export class BandDirector {
       for (const y of [BAND_TOP + 120, BAND_TOP + 150, BAND_TOP + 176]) placed.push({ x: st.LW * 0.5 - st.camX, y, w: 470 });
     }
     // Bereich des Raidleader-Banners freihalten
-    if (st.playing && st.showLeader && st.trainX < st.LW && st.trainX > -LOCO.len) {
-      const lx = st.trainX + 260;
-      for (const y of [LOCO.top - 92, LOCO.top - 67, LOCO.top - 42]) placed.push({ x: lx, y, w: 560 });
+    if (st.banner && st.showLeader) {
+      const lx = st.banner.x + 220;
+      for (const dy of [-26, -2, 22]) placed.push({ x: lx, y: st.banner.y + dy, w: 560 });
     }
     tags.sort((a, b) => b.y - a.y);
     for (const tg of tags) {
@@ -756,7 +860,7 @@ export class BandDirector {
 
   _drawSmoke(ctx, st) {
     for (const s of st.smoke) {
-      const a = (1 - s.life / s.max) * 0.75;
+      const a = (1 - s.life / s.max) * (s.a ?? 0.75);
       if (a <= 0.02) continue;
       const c = Math.round(s.c);
       ctx.fillStyle = `rgba(${c},${c},${c + 6},${a})`;

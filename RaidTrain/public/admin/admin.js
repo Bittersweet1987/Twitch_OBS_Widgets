@@ -77,6 +77,9 @@ function fillForm(s) {
   $('showParticipantNames').checked = s.animation.showParticipantNames;
   $('background').value = s.animation.background;
   setVal('stationNameEn', s.animation.stationNameEn);
+  $('country').value = s.animation.country || 'TH';
+  $('vehicle').value = s.animation.vehicle || 'train';
+  syncVehicleOptions();
   $('audioEnabled').checked = s.audio.enabled;
   $('volume').value = s.audio.volume;
   $('announcement').checked = s.audio.announcement !== false;
@@ -120,6 +123,8 @@ function readForm() {
       showParticipantNames: $('showParticipantNames').checked,
       background: $('background').value,
       stationNameEn: $('stationNameEn').value,
+      country: $('country').value,
+      vehicle: $('vehicle').value,
     },
     audio: { enabled: $('audioEnabled').checked, volume: Number($('volume').value), announcement: $('announcement').checked, announcementText: $('announcementText').value },
     test: {
@@ -140,6 +145,20 @@ function readForm() {
   };
 }
 
+// Tuk-Tuk und Saleng gibt es nur in Thailand
+const TH_ONLY = ['tuktuk', 'saleng'];
+function syncVehicleOptions() {
+  const c = $('country').value;
+  const thOk = c === 'TH' || c === 'random';
+  for (const o of $('vehicle').options) if (TH_ONLY.includes(o.value)) o.disabled = !thOk;
+  if (!thOk && TH_ONLY.includes($('vehicle').value)) $('vehicle').value = 'train';
+  $('vehicleDesc').textContent = c === 'random' && TH_ONLY.includes($('vehicle').value)
+    ? 'Tuk-Tuk und Saleng fahren nur in Thailand – bei Zufall wird dann Thailand gewählt.'
+    : 'Womit die Raider abgeholt werden.';
+}
+$('country').addEventListener('change', () => { syncVehicleOptions(); updateSpeedInfo(); });
+$('vehicle').addEventListener('change', () => { syncVehicleOptions(); updateSpeedInfo(); });
+
 // Dauer eines Raids beim gewählten Tempo (gleiche Berechnung wie im Overlay)
 let estimateRide = null;
 import('/overlay/band.js').then((m) => { estimateRide = m.estimateRide; updateLabels(); }).catch(() => {});
@@ -149,8 +168,10 @@ function updateSpeedInfo() {
   if (!estimateRide || !el) return;
   const sp = Number($('speed').value) || 1;
   const win = $('windowPreset').value === 'custom' ? Number($('windowSeconds').value) : Number($('windowPreset').value);
-  const parts = [10, 25, 100].map((n) => `<b>${fmtDur(estimateRide({ n, speed: sp }))}</b> bei ${n}`);
-  el.innerHTML = `Zugfahrt nach dem Countdown: ${parts.join(' · ')} Fahrgästen <span class="muted">(dazu ${win || 30} s Erfassungszeit)</span>`;
+  const vehicle = $('vehicle').value;
+  const country = $('country').value;
+  const parts = [10, 25, 100].map((n) => `<b>${fmtDur(estimateRide({ n, speed: sp, vehicle, country }))}</b> bei ${n}`);
+  el.innerHTML = `Fahrt nach dem Countdown: ${parts.join(' · ')} Fahrgästen <span class="muted">(dazu ${win || 30} s Erfassungszeit)</span>`;
 }
 
 function updateLabels() {

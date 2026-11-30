@@ -7,6 +7,11 @@ eine Durchsage („Achtung an Gleis 1 …“) kündigen den Zug an. Er fährt ei
 Lokfenster. Jeder Fahrgast springt in seinen eigenen offenen Waggon. Danach fährt der Zug los: Erst
 zieht der Bahnhof nach rechts weg, dann rollt der ganze Zug durchs Bild.
 
+Unter *Animation* wählst du **Land** (Deutschland, Österreich, Schweiz, Thailand) und **Fahrzeug**:
+Zug, Bus oder Motorrad in allen Ländern, dazu Tuk-Tuk und Saleng in Thailand – oder jeweils „Zufall“.
+Bei Straßenfahrzeugen warten die Fahrgäste an der Haltestelle, und bei vielen Fahrgästen kommt eine
+ganze Kolonne.
+
 ## Installation (für Streamer)
 
 1. `RaidTrain-x.y.z.zip` von den [Releases](https://github.com/Bittersweet1987/Twitch_OBS_Widgets/releases) herunterladen und entpacken.
@@ -15,8 +20,8 @@ zieht der Bahnhof nach rechts weg, dann rollt der ganze Zug durchs Bild.
 4. **OBS einrichten**
    - In OBS: *Werkzeuge → WebSocket-Servereinstellungen → WebSocket-Server aktivieren* (Passwort notieren).
    - In Raid Train das Passwort eintragen und auf „Verbindung testen“ klicken.
-   - Wähle „Neue Szene anlegen“ (auf Wunsch zusätzlich in deine Live-Szenen eingebettet) oder
-     „In eine bestehende Szene einfügen“ und klicke auf **In OBS anlegen**.
+   - Wähle „Neue Szene anlegen“ oder
+     „In eine oder mehrere bestehende Szenen einfügen“ und klicke auf **In OBS anlegen**.
 5. Mit **Test-Raid** ausprobieren.
 
 Schließt du das Fenster, läuft Raid Train im Infobereich weiter (Zug-Symbol). Beenden: Rechtsklick

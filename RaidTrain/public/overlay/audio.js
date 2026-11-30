@@ -264,6 +264,24 @@ export class TrainAudio {
     this._noise({ t, dur: len + 0.4, type: 'highpass', freq: 3000, gain: distant ? 0.008 : 0.025, attack: 0.03, decay: len + 0.4, dest: bus });
   }
 
+  /**
+   * Kurze Hupe für Straßenfahrzeuge. kind: 'bus' (tiefer Zweiklang) oder 'small' (helles "Möp-möp"
+   * von Tuk-Tuk, Saleng und Motorrad). distant = aus der Ferne (leiser, mit Hall).
+   */
+  honk(kind = 'small', distant = false) {
+    if (!this._ensure()) return;
+    const c = this.ctx;
+    const bus = distant ? this._bus(0.35, 0.8) : this._bus(0.8, 0.4);
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = distant ? 1600 : 2600;
+    lp.connect(bus);
+    const beeps = kind === 'bus' ? [[0, 0.42]] : [[0, 0.13], [0.2, 0.2]];
+    const freqs = kind === 'bus' ? [311, 392] : [523, 659];
+    const vol = (distant ? 0.05 : 0.09) * (kind === 'bus' ? 1 : 0.8);
+    for (const [dt, len] of beeps) {
+      for (const f of freqs) this._tone(f, { t: this.now + dt, dur: len, type: 'square', gain: vol, attack: 0.01, release: 0.05, dest: lp });
+    }
+  }
+
   /** Abfahrtssignal: kurz – lang. */
   departureWhistle() {
     this.horn(false, 0.35, 0);

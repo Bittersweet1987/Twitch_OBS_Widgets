@@ -2,6 +2,13 @@
 
 Versionsschema `x.y.z`: Jedes Update erhöht `z`. `y` und `x` werden nur auf ausdrückliche Anweisung erhöht.
 
+## 1.1.1
+- Neue Länder: Deutschland, Österreich, Schweiz und Thailand – jeweils mit eigener Kulisse, eigenem Bahnhof und passenden Zugfarben (in DE/AT/CH als E-Lok mit Oberleitung).
+- Thailand: neben dem Bahnhof stehen jetzt ein Tempel und eine Buddha-Statue.
+- Neue Fahrzeuge statt Zug: Bus (alle Länder), Motorrad (alle Länder, in DE/AT/CH mit Helm, in Thailand auch zu dritt), Tuk-Tuk und Saleng (Thailand). Der Raidleader fährt vorne, bei vielen Fahrgästen kommt eine ganze Kolonne.
+- Einstellung „Land“ und „Fahrzeug“ unter Animation, jeweils auch „Zufall“ (bei jedem Raid neu).
+- Straßenfahrzeuge hupen kurz statt zu pfeifen; die Bahnhofsdurchsage gibt es nur beim Zug, sonst nur den Gong.
+
 ## 1.1.0
 Erste stabile Version – fasst alle Verbesserungen der 1.0.x-Reihe zusammen:
 - Windows-App mit eigenem Fenster, Symbol im Infobereich und automatischen Updates über GitHub (Overlay in OBS lädt sich nach Updates selbst neu).

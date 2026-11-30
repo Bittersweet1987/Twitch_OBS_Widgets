@@ -217,10 +217,25 @@
 
     <!-- ANIMATION -->
     <section class="page" data-page="animation">
-      <header class="page-head"><h1>Animation</h1><p>Aussehen und Tempo des Raid-Zugs.</p></header>
+      <header class="page-head"><h1>Animation</h1><p>Land, Fahrzeug, Aussehen und Tempo des Raid Trains.</p></header>
+      <div class="panel">
+        <div class="panel-head"><h2>Szene</h2></div>
+        <div class="row">
+          <div class="row-text"><div class="row-title">Land</div><div class="row-desc">Kulisse, Bahnhof bzw. Haltestelle und Fahrzeugfarben.</div></div>
+          <div class="row-ctrl"><select id="country">
+            <option value="DE">Deutschland</option><option value="AT">Österreich</option><option value="CH">Schweiz</option><option value="TH">Thailand</option><option value="random">Zufall (bei jedem Raid neu)</option>
+          </select></div>
+        </div>
+        <div class="row">
+          <div class="row-text"><div class="row-title">Fahrzeug</div><div class="row-desc" id="vehicleDesc">Womit die Raider abgeholt werden.</div></div>
+          <div class="row-ctrl"><select id="vehicle">
+            <option value="train">Zug</option><option value="bus">Bus</option><option value="motorbike">Motorrad</option><option value="tuktuk">Tuk-Tuk (Thailand)</option><option value="saleng">Saleng (Thailand)</option><option value="random">Zufall (bei jedem Raid neu)</option>
+          </select></div>
+        </div>
+      </div>
       <div class="panel">
         <div class="row">
-          <div class="row-text"><div class="row-title">Animation aktiv</div><div class="row-desc">Bei eingehenden Raids den Zug abspielen.</div></div>
+          <div class="row-text"><div class="row-title">Animation aktiv</div><div class="row-desc">Bei eingehenden Raids die Animation abspielen.</div></div>
           <div class="row-ctrl"><label class="switch"><input type="checkbox" id="enabled"><span></span></label></div>
         </div>
         <div class="row">
@@ -228,11 +243,11 @@
           <div class="row-ctrl"><input id="speed" type="range" min="0.4" max="1.5" step="0.05" class="w-lg"></div>
         </div>
         <div class="row">
-          <div class="row-text"><div class="row-title">Mindestgröße</div><div class="row-desc">Erst ab so vielen Zuschauern (laut Twitch) wird der Zug gezeigt.</div></div>
+          <div class="row-text"><div class="row-title">Mindestgröße</div><div class="row-desc">Erst ab so vielen Zuschauern (laut Twitch) wird die Animation gezeigt.</div></div>
           <div class="row-ctrl"><input id="minViewers" type="number" min="0" max="100000" class="w-sm"></div>
         </div>
         <div class="row">
-          <div class="row-text"><div class="row-title">Name des Raidleaders</div><div class="row-desc">Groß über der Lok anzeigen.</div></div>
+          <div class="row-text"><div class="row-title">Name des Raidleaders</div><div class="row-desc">Groß über dem Fahrzeug anzeigen.</div></div>
           <div class="row-ctrl"><label class="switch"><input type="checkbox" id="showLeaderName"><span></span></label></div>
         </div>
         <div class="row">
@@ -240,14 +255,14 @@
           <div class="row-ctrl"><label class="switch"><input type="checkbox" id="showParticipantNames"><span></span></label></div>
         </div>
         <div class="row">
-          <div class="row-text"><div class="row-title">Hintergrund</div><div class="row-desc">Transparent zeigt nur Bahnhof und Zug über deinem Stream.</div></div>
+          <div class="row-text"><div class="row-title">Hintergrund</div><div class="row-desc">Transparent zeigt nur Kulisse und Fahrzeug über deinem Stream.</div></div>
           <div class="row-ctrl"><select id="background"><option value="transparent">Transparent</option><option value="scene">Sanfter Verlauf</option></select></div>
         </div>
       </div>
       <div class="panel">
-        <div class="panel-head"><h2>Bahnhof</h2></div>
+        <div class="panel-head"><h2>Bahnhof &amp; Haltestelle</h2></div>
         <div class="row">
-          <div class="row-text"><div class="row-title">Bahnhofsname</div><div class="row-desc">Steht groß auf dem Stationsschild.</div></div>
+          <div class="row-text"><div class="row-title">Bahnhofsname</div><div class="row-desc">Steht auf dem Stationsschild bzw. an der Haltestelle.</div></div>
           <div class="row-ctrl"><input id="stationNameEn" type="text" maxlength="24" class="w-md"></div>
         </div>
       </div>
@@ -258,7 +273,7 @@
       <header class="page-head"><h1>Ton &amp; Durchsage</h1><p>Geräusche und Bahnhofsdurchsage. Tipp: In OBS „Audio über OBS steuern“ aktivieren, dann regelst du die Lautstärke im Mixer.</p></header>
       <div class="panel">
         <div class="row">
-          <div class="row-text"><div class="row-title">Soundeffekte</div><div class="row-desc">Diesellok, Horn, Schienen, Bremsen, Pfiff.</div></div>
+          <div class="row-text"><div class="row-title">Soundeffekte</div><div class="row-desc">Pfeife, Hupe, Schienen, Druckluft – keine Motorgeräusche.</div></div>
           <div class="row-ctrl"><label class="switch"><input type="checkbox" id="audioEnabled"><span></span></label></div>
         </div>
         <div class="row">
@@ -268,7 +283,7 @@
       </div>
       <div class="panel">
         <div class="row">
-          <div class="row-text"><div class="row-title">Bahnhofsdurchsage</div><div class="row-desc">Gong und Ansage kurz vor der Einfahrt.</div></div>
+          <div class="row-text"><div class="row-title">Bahnhofsdurchsage</div><div class="row-desc">Gong kurz vor der Ankunft, beim Zug zusätzlich die Ansage.</div></div>
           <div class="row-ctrl"><label class="switch"><input type="checkbox" id="announcement"><span></span></label></div>
         </div>
         <div class="row col">

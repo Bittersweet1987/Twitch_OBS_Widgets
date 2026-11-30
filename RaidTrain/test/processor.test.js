@@ -85,3 +85,19 @@ test('Deaktivierte Animation: Raid wird erfasst, aber nicht abgespielt', () => {
   assert.equal(gather.length, 0);
   assert.equal(proc.history.length, 1);
 });
+
+test('Land und Fahrzeug werden je Raid festgelegt; Durchsage nur beim Zug', async () => {
+  const { proc, queue, clock, gather, settings } = setup();
+  const said = [];
+  proc.announce = async (name) => { said.push(name); return '/tts/x.wav'; };
+  settings.update({ animation: { country: 'AT', vehicle: 'bus' } });
+  proc.handleRaid(raidEv({ ts: clock.t }));
+  assert.deepEqual(gather[0].raid.scene, { country: 'AT', vehicle: 'bus' });
+  clock.advance(32_000);
+  assert.equal(queue.items.length, 1);
+  assert.deepEqual(queue.items[0].scene, { country: 'AT', vehicle: 'bus' });
+  assert.equal(said.length, 0);
+  settings.update({ animation: { country: 'DE', vehicle: 'train' } });
+  proc.handleRaid(raidEv({ ts: clock.t }));
+  assert.equal(said.length, 1);
+});
