@@ -35,7 +35,7 @@ Hintergrundgeräusche: Zwischen den Ereignissen ist es still.
 
 ## Installation (für Streamer)
 
-1. `RaidTrain-x.y.z.zip` von den [Releases](https://github.com/Bittersweet1987/Twitch_OBS_Widgets/releases?q=raidtrain) herunterladen und entpacken.
+1. `RaidTrain-x.y.z.zip` von den [Releases](https://github.com/Bittersweet1987/Twitch_OBS_Widgets/releases?q=Raid+Train) herunterladen und entpacken.
 2. `RaidTrain.exe` starten. Node.js oder andere Programme sind nicht nötig.
 3. **Mit Twitch anmelden** klicken. Twitch öffnet sich im Browser, dort auf „Autorisieren“ klicken – fertig.
 4. **OBS einrichten**
