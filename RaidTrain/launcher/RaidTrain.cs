@@ -267,8 +267,12 @@ namespace RaidTrain
                     req.Timeout = 800;
                     req.Proxy = null;
                     using (HttpWebResponse res = (HttpWebResponse)await req.GetResponseAsync())
+                    using (StreamReader rd = new StreamReader(res.GetResponseStream()))
                     {
-                        if (res.StatusCode == HttpStatusCode.OK) return true;
+                        // Nur der eigene Server zählt – nicht ein anderes Programm auf demselben Port
+                        string body = rd.ReadToEnd();
+                        Match pid = Regex.Match(body, "\"pid\"\\s*:\\s*(\\d+)");
+                        if (res.StatusCode == HttpStatusCode.OK && pid.Success && int.Parse(pid.Groups[1].Value) == server.Id) return true;
                     }
                 }
                 catch { }
@@ -293,7 +297,7 @@ namespace RaidTrain
                 }
                 if (code == PORT_BUSY_EXIT_CODE)
                 {
-                    MessageBox.Show("Port " + port + " ist belegt. Läuft Raid Train schon in einem anderen Fenster oder einem anderen Programm?", "Raid Train", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    MessageBox.Show("Port " + port + " wird bereits von einem anderen Programm verwendet" + PortOwner() + ".\n\nBitte dieses Programm beenden und Raid Train neu starten.", "Raid Train", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     Quit();
                     return;
                 }
@@ -314,6 +318,34 @@ namespace RaidTrain
                     MessageBox.Show("Der Raid-Train-Server ist mehrfach abgestürzt.\nBitte das Protokoll prüfen (Rechtsklick auf das Zug-Symbol).", "Raid Train", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
             }));
+        }
+
+        /// <summary>Ermittelt, welches Programm den Port belegt (z. B. " (node.exe, PID 1234)").</summary>
+        string PortOwner()
+        {
+            try
+            {
+                ProcessStartInfo psi = new ProcessStartInfo("netstat.exe", "-ano -p TCP");
+                psi.UseShellExecute = false;
+                psi.CreateNoWindow = true;
+                psi.RedirectStandardOutput = true;
+                using (Process p = Process.Start(psi))
+                {
+                    string output = p.StandardOutput.ReadToEnd();
+                    p.WaitForExit(3000);
+                    Match m = Regex.Match(output, "127\\.0\\.0\\.1:" + port + "\\s+\\S+\\s+\\S+\\s+(\\d+)");
+                    if (!m.Success) m = Regex.Match(output, ":" + port + "\\s+\\S+\\s+LISTENING\\s+(\\d+)");
+                    if (m.Success)
+                    {
+                        int id = int.Parse(m.Groups[1].Value);
+                        string name = "?";
+                        try { name = Process.GetProcessById(id).ProcessName + ".exe"; } catch { }
+                        return " (" + name + ", PID " + id + ")";
+                    }
+                }
+            }
+            catch { }
+            return "";
         }
 
         void StopServer()

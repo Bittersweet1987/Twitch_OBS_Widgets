@@ -177,7 +177,7 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), port, fetchImpl, 
 
   // ---- REST-API ------------------------------------------------------------------------------
   const routes = {
-    'GET /api/health': () => ({ ok: true, name: APP_INFO.name, version: APP_INFO.version }),
+    'GET /api/health': () => ({ ok: true, name: APP_INFO.name, version: APP_INFO.version, pid: process.pid }),
     'GET /api/version': () => ({ ...APP_INFO, twitchClientId: undefined }),
     'GET /api/state': () => state(),
     'GET /api/settings': () => settings.adminView(),

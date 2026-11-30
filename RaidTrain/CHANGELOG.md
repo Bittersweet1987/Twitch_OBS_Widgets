@@ -2,6 +2,9 @@
 
 Versionsschema `x.y.z`: Jedes Update erhöht `z`. `y` und `x` werden nur auf ausdrückliche Anweisung erhöht.
 
+## 1.0.2
+- Behoben: Belegte ein anderes Programm Port 4580, zeigte die App dessen Seite an und meldete danach nur „Port belegt“. Die App lädt jetzt ausschließlich ihren eigenen Server und nennt in der Meldung das Programm, das den Port blockiert (Name und PID).
+
 ## 1.0.1
 - Neue Einstellungsseite: Seitenleiste mit klaren Bereichen (Übersicht, Twitch, OBS, Teilnehmer, Animation, Ton, Test-Raid, Updates, Protokoll), Statusanzeigen und automatisches Speichern.
 - OBS-Einrichtung mit zwei klaren Wegen: neue Szene samt Quelle anlegen oder die Quelle zu einer oder mehreren bestehenden Szenen hinzufügen.
