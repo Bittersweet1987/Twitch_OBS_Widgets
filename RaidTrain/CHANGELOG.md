@@ -2,6 +2,9 @@
 
 Versionsschema `x.y.z`: Jedes Update erhöht `z`. `y` und `x` werden nur auf ausdrückliche Anweisung erhöht.
 
+## 1.1.3
+- OBS muss nach einem Update nicht mehr manuell aktualisiert werden: Das Overlay erkennt eine neue Version zuverlässig (auch wenn OBS die Seite aus dem Zwischenspeicher lädt) und lädt sich selbst frisch neu, sobald keine Animation läuft. Die Dateien werden dafür nicht mehr zwischengespeichert.
+
 ## 1.1.2
 - Kolonnen (Bus, Tuk-Tuk, Saleng): Nur das erste Fahrzeug fährt der Raidleader, alle weiteren steuert ein Zuschauer aus dem Chat (mit Namen). Dadurch passen auch mehr Fahrgäste in jedes weitere Fahrzeug.
 

@@ -45,17 +45,25 @@ async function play(raid) {
   }
 }
 
-let serverVersion = null;
-function reloadWhenIdle() {
-  if (director.busy) { setTimeout(reloadWhenIdle, 2000); return; }
-  location.reload();
+// Version, mit der diese Seite ausgeliefert wurde (der Server setzt sie in overlay.html ein)
+const pageVersion = /^\d/.test(window.RT_VERSION || '') ? window.RT_VERSION : null;
+let serverVersion = pageVersion;
+let reloading = false;
+/** Nach einem Update neu laden, sobald keine Animation läuft – mit neuer Adresse, damit OBS nichts aus dem Cache nimmt. */
+function reloadWhenIdle(version) {
+  if (reloading) return;
+  if (director.busy) { setTimeout(() => reloadWhenIdle(version), 2000); return; }
+  reloading = true;
+  const url = new URL(location.href);
+  url.searchParams.set('v', version || String(Date.now()));
+  location.replace(url.toString());
 }
 
 function handle(msg) {
   switch (msg.type) {
     case 'hello':
       // Neue App-Version (nach einem Update): Seite neu laden, sobald gerade keine Animation läuft
-      if (serverVersion && msg.version && msg.version !== serverVersion) { reloadWhenIdle(); return; }
+      if (serverVersion && msg.version && msg.version !== serverVersion) { reloadWhenIdle(msg.version); return; }
       serverVersion = msg.version || serverVersion;
       applySettings(msg.settings);
       break;

@@ -47,7 +47,7 @@ function readBody(req, limit = 64 * 1024) {
  * @param {Record<string, (body:any, req:any) => any>} o.routes  "METHOD /pfad" -> Handler
  * @param {import('./ws.js').Hub} o.hub
  */
-export function createHttpServer({ publicDir, routes, hub, log, extraStatic = {} }) {
+export function createHttpServer({ publicDir, routes, hub, log, extraStatic = {}, version = '' }) {
   const root = path.resolve(publicDir);
 
   const server = http.createServer(async (req, res) => {
@@ -102,11 +102,22 @@ export function createHttpServer({ publicDir, routes, hub, log, extraStatic = {}
     if (!file.startsWith(root + path.sep)) { res.writeHead(403).end(); return; }
     fs.stat(file, (err, st) => {
       if (err || !st.isFile()) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Nicht gefunden'); return; }
-      res.writeHead(200, {
-        'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
-        'Cache-Control': 'no-cache',
+      const ext = path.extname(file).toLowerCase();
+      const headers = {
+        'Content-Type': MIME[ext] || 'application/octet-stream',
+        // Nie zwischenspeichern: OBS (CEF) hält sonst nach einem Update alten Code fest
+        'Cache-Control': 'no-store, max-age=0',
         'X-Content-Type-Options': 'nosniff',
-      });
+      };
+      if (ext === '.html') {
+        // Seiten kennen die Version, mit der sie ausgeliefert wurden (Vergleich mit dem Server)
+        fs.readFile(file, 'utf8', (e2, html) => {
+          if (e2) { res.writeHead(500).end(); return; }
+          res.writeHead(200, headers).end(html.replaceAll('__RT_VERSION__', version));
+        });
+        return;
+      }
+      res.writeHead(200, headers);
       fs.createReadStream(file).pipe(res);
     });
   });

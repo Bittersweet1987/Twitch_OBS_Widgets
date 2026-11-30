@@ -224,7 +224,7 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), port, fetchImpl, 
     'POST /api/queue/clear': () => { queue.clear(); return { ok: true }; },
   };
 
-  const server = createHttpServer({ publicDir: path.join(ROOT, 'public'), routes, hub, log: log('http'), extraStatic: { '/tts/': path.join(dataDir, 'tts') } });
+  const server = createHttpServer({ publicDir: path.join(ROOT, 'public'), routes, hub, log: log('http'), extraStatic: { '/tts/': path.join(dataDir, 'tts') }, version: APP_INFO.version });
   let updateTimer = null;
 
   return {
