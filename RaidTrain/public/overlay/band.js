@@ -8,7 +8,7 @@
 //     links durch, bis alle Waggons durch sind.
 // Im Leerlauf läuft keine Render-Schleife, die Leinwand ist leer und transparent.
 import { buildAvatar, releaseAvatar, drawFigure } from './avatar-render.js';
-import { drawScenery, drawGround, drawWire, drawTrackside, drawClock, setStationName, THEMES } from './countries.js';
+import { drawScenery, drawGround, drawWire, drawTrackside, drawClock, clockPos, setStationName, THEMES } from './countries.js';
 import { makeVehicle, layoutVehicle, drawHelmet, PASSENGER_SCALE } from './vehicles.js';
 import { resolveScene } from '../shared/scenes.js';
 import { makeCanvas, clamp01, easeInOut, lerp, outlinedText, rr, fs, OUTLINE, UI_FONT, THAI_FONT } from './gfx.js';
@@ -663,11 +663,11 @@ export class BandDirector {
       // Einsteigende springen von vorne auf das Fahrzeug
       for (const f of st.figs) if (f.state === 'jump') this._drawJumper(ctx, st, f, tags);
     }
-    if (st.banner) this._drawBanner(ctx, st);
 
     this._drawSmoke(ctx, st);
     this._drawBubbles(ctx, st);
     this._drawTags(ctx, st, tags);
+    if (st.banner) this._drawBanner(ctx, st);
     ctx.globalAlpha = 1;
   }
 
@@ -788,41 +788,71 @@ export class BandDirector {
   }
 
   _drawBanner(ctx, st) {
+    const L = this._bannerLayout(ctx, st);
+    if (!L) return;
+    ctx.save();
+    ctx.globalAlpha *= 0.45;
+    ctx.fillStyle = '#1d1824';
+    ctx.beginPath(); rr(ctx, L.box.x0 - 4, L.box.y0 - 2, L.box.x1 - L.box.x0 + 8, L.box.y1 - L.box.y0 + 4, 14); ctx.fill();
+    ctx.restore();
+    outlinedText(ctx, L.name, L.lx, L.y, { size: 34, color: '#ffd34d', lw: 7, weight: 900, align: 'left' });
+    outlinedText(ctx, L.subtitle, L.lx + L.nw + 12, L.y - 1, { size: 20, color: '#ffffff', lw: 5, weight: 800, align: 'left' });
+  }
+
+
+  /** Rechteck des Raidleader-Banners (Name + Untertitel) in Bildschirmkoordinaten. */
+  _bannerLayout(ctx, st) {
     const b = st.banner;
     const n = st.N;
     const name = st.showLeader ? st.raid.leader?.name : null;
-    if (!name) return;
-    const subtitle = n === 0 ? (st.V.id === 'train' ? 'ist eingefahren!' : 'ist angekommen!') : `raidet mit ${n} ${n === 1 ? 'Fahrgast' : 'Fahrgästen'}!`;
+    if (!b || !name) return null;
+    const subtitle = n === 0 ? (st.V.id === 'train' ? 'ist eingefahren!' : 'ist angekommen!') : `raidet mit ${n} ${n === 1 ? 'Fahrgast' : 'Fahrg\u00e4sten'}!`;
     ctx.font = `900 34px ${UI_FONT}`;
     const nw = ctx.measureText(name).width;
+    ctx.font = `800 20px ${UI_FONT}`;
+    const sw = ctx.measureText(subtitle).width;
     const lx = Math.max(b.x0 - 20, b.x - nw / 2);
-    outlinedText(ctx, name, lx, b.y - 14, { size: 34, color: '#ffd34d', lw: 7, weight: 900, align: 'left' });
-    outlinedText(ctx, subtitle, lx + nw + 12, b.y - 15, { size: 20, color: '#ffffff', lw: 5, weight: 800, align: 'left' });
+    const y = b.y - 14;
+    return { name, subtitle, nw, lx, y, box: { x0: lx - 8, x1: lx + nw + 12 + sw + 8, y0: y - 34, y1: y + 10 } };
   }
 
   _drawTags(ctx, st, tags) {
-    // Namen: bei Überlappung nach oben ausweichen
-    ctx.font = `900 22px ${UI_FONT}`;
-    const placed = [];
-    // Aufruftext in der Sammelphase freihalten
+    // Namen: Überlappungen vermeiden. Ein Name weicht nach oben aus; findet er keinen freien Platz
+    // in der N\u00e4he seiner Figur, wird er in diesem Bild weggelassen statt andere Texte zu \u00fcberdecken.
+    const boxes = [];
+    const hits = (bx) => boxes.find((o) => bx.x0 < o.x1 && bx.x1 > o.x0 && bx.y0 < o.y1 && bx.y1 > o.y0);
+    // Aufruftext in der Sammelphase
     if (st.camX > -st.LW && (!st.playing || st.t < (st.T?.arr0 ?? 0))) {
-      for (const y of [BAND_TOP + 120, BAND_TOP + 150, BAND_TOP + 176]) placed.push({ x: st.LW * 0.5 - st.camX, y, w: 470 });
+      const cx = st.LW * 0.5 - st.camX;
+      boxes.push({ x0: cx - 250, x1: cx + 250, y0: BAND_TOP + 85, y1: BAND_TOP + 182 });
     }
-    // Bereich des Raidleader-Banners freihalten
-    if (st.banner && st.showLeader) {
-      const lx = st.banner.x + 220;
-      for (const dy of [-26, -2, 22]) placed.push({ x: lx, y: st.banner.y + dy, w: 560 });
+    // Countdown-Uhr samt Beschriftung
+    if (-st.camX < st.LW) {
+      const c = clockPos(st.LW, st.V.ground);
+      const cx = c.x - st.camX;
+      boxes.push({ x0: cx - 95, x1: cx + 95, y0: c.y - c.r - 42, y1: c.y + c.r + 10 });
     }
+    // Raidleader-Banner
+    const bl = st.banner ? this._bannerLayout(ctx, st) : null;
+    if (bl) boxes.push(bl.box);
+    ctx.font = `900 22px ${UI_FONT}`;
     tags.sort((a, b) => b.y - a.y);
     for (const tg of tags) {
-      const w = ctx.measureText(tg.name).width + 8;
-      for (let i = 0; i < 4; i++) {
-        const hit = placed.find((p) => Math.abs(p.x - tg.x) < (p.w + w) / 2 && Math.abs(p.y - tg.y) < 24);
+      const w = Math.min(ctx.measureText(tg.name).width, 230) + 10;
+      const y0 = tg.y;
+      let bx = null;
+      let y = y0;
+      for (let i = 0; i < 12; i++) {
+        bx = { x0: tg.x - w / 2, x1: tg.x + w / 2, y0: y - 21, y1: y + 5 };
+        const hit = hits(bx);
         if (!hit) break;
-        tg.y = hit.y - 25;
+        y = hit.y0 - 6;
+        bx = null;
+        if (y0 - y > 95 || y < BAND_TOP + 20) break;
       }
-      placed.push({ x: tg.x, y: tg.y, w });
-      nameTag(ctx, tg.name, tg.x, tg.y, tg.color);
+      if (!bx) continue;
+      boxes.push(bx);
+      nameTag(ctx, tg.name, tg.x, y, tg.color);
     }
   }
 

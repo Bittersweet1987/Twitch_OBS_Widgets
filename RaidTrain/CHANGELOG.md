@@ -2,6 +2,10 @@
 
 Versionsschema `x.y.z`: Jedes Update erhöht `z`. `y` und `x` werden nur auf ausdrückliche Anweisung erhöht.
 
+## 1.1.4
+- Aufgeräumteres Bild: Namen der Fahrgäste überdecken weder den Raidleader-Banner noch die Uhr, den Aufruftext oder sich gegenseitig. Findet ein Name keinen freien Platz nahe seiner Figur, wird er kurz ausgeblendet.
+- Der Raidleader-Banner liegt jetzt über Rauch und Figuren und hat eine dezente Unterlage, damit er immer lesbar ist.
+
 ## 1.1.3
 - OBS muss nach einem Update nicht mehr manuell aktualisiert werden: Das Overlay erkennt eine neue Version zuverlässig (auch wenn OBS die Seite aus dem Zwischenspeicher lädt) und lädt sich selbst frisch neu, sobald keine Animation läuft. Die Dateien werden dafür nicht mehr zwischengespeichert.
 
