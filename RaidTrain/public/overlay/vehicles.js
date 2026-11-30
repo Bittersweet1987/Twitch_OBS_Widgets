@@ -194,7 +194,7 @@ const BUS_STYLES = {
   TH: { body: '#f1e6cc', stripe: '#c63a2f', skirt: '#c63a2f', roof: '#e8dcc0' },
 };
 
-function drawBus(ctx, x, { country = 'DE', rot = 0, seat = null, driver = null, idx = 0 } = {}) {
+function drawBus(ctx, x, { country = 'DE', rot = 0, seat = null, driver = null, idx = 0, nSeats = 0 } = {}) {
   const st = BUS_STYLES[country] || BUS_STYLES.DE;
   const B = BUS;
   const len = B.len;
@@ -205,7 +205,7 @@ function drawBus(ctx, x, { country = 'DE', rot = 0, seat = null, driver = null, 
   ctx.fillStyle = '#4b4856'; ctx.fillRect(8, B.winBot - 6, len - 20, 8);
   ctx.restore();
   if (driver) driver(ctx);
-  for (let i = 0; i < B.seats.length; i++) seat?.(ctx, i);
+  for (let i = 0; i < nSeats; i++) seat?.(ctx, i);
   ctx.save();
   ctx.translate(x, 0);
   // Karosserie mit Fensteröffnungen
@@ -253,7 +253,7 @@ function drawBus(ctx, x, { country = 'DE', rot = 0, seat = null, driver = null, 
 const TUK = { len: 262, gap: 30, roof: ROAD.y - 194, seatY: ROAD.y - 44, wheelR: 17, seats: [158, 218], driverX: 62 };
 const TUK_COLORS = [['#2f7fc4', '#f2c230'], ['#1f9e6a', '#f2c230'], ['#d23f6f', '#2f3a8c'], ['#e0a020', '#2f7d3a']];
 
-function drawTukTuk(ctx, x, { rot = 0, seat = null, driver = null, idx = 0 } = {}) {
+function drawTukTuk(ctx, x, { rot = 0, seat = null, driver = null, idx = 0, nSeats = 0 } = {}) {
   const [col, roofCol] = TUK_COLORS[idx % TUK_COLORS.length];
   const T = TUK;
   const len = T.len;
@@ -266,7 +266,7 @@ function drawTukTuk(ctx, x, { rot = 0, seat = null, driver = null, idx = 0 } = {
   ctx.beginPath(); rr(ctx, 112, T.roof, 5, T.seatY - T.roof, 1); rr(ctx, len - 10, T.roof, 5, T.seatY - T.roof + 4, 1); fs(ctx, '#c9ccd2', 1.4);
   ctx.restore();
   if (driver) driver(ctx);
-  for (let i = 0; i < T.seats.length; i++) seat?.(ctx, i);
+  for (let i = 0; i < nSeats; i++) seat?.(ctx, i);
   ctx.save(); ctx.translate(x, 0);
   // Fahrerkabine: Front mit Windschutz
   ctx.beginPath(); ctx.moveTo(6, y0 - 22); ctx.lineTo(0, y0 - 70); ctx.quadraticCurveTo(4, y0 - 86, 22, y0 - 88); ctx.lineTo(96, y0 - 70); ctx.lineTo(100, y0 - 22); ctx.closePath();
@@ -297,7 +297,7 @@ function drawTukTuk(ctx, x, { rot = 0, seat = null, driver = null, idx = 0 } = {
 // ------------------------------------------------------------------------------------------
 const SAL = { len: 290, gap: 30, deckY: ROAD.y - 40, seats: [164, 232], driverX: 64, seatY: ROAD.y - 70 };
 
-function drawSaleng(ctx, x, { rot = 0, seat = null, driver = null, idx = 0 } = {}) {
+function drawSaleng(ctx, x, { rot = 0, seat = null, driver = null, idx = 0, nSeats = 0 } = {}) {
   const y0 = ROAD.y;
   const bikeCol = ['#c4392e', '#2f3a8c', '#1f7a4a'][idx % 3];
   const S = SAL;
@@ -312,7 +312,7 @@ function drawSaleng(ctx, x, { rot = 0, seat = null, driver = null, idx = 0 } = {
   ctx.restore();
   if (driver) driver(ctx);
   // Fahrgäste auf dem Wagen
-  for (let i = 0; i < S.seats.length; i++) seat?.(ctx, i);
+  for (let i = 0; i < nSeats; i++) seat?.(ctx, i);
   ctx.save(); ctx.translate(x, 0);
   // Lastenwagen vorne: Ladefläche, Gitterwand, Rad
   ctx.beginPath(); rr(ctx, 96, S.deckY, S.len - 100, 12, 3); fs(ctx, '#7c838c', 2.2);
@@ -379,8 +379,21 @@ function drawMotorbike(ctx, x, { rot = 0, seat = null, driver = null, idx = 0, l
 const TRAIN_LABELS = { clock: ['Zug kommt in', 'Zug fährt ein!'], place: 'am Bahnsteig' };
 
 /**
+ * Kolonne: Die erste Einheit fährt der Raidleader (cap Fahrgastplätze), alle weiteren fährt ein
+ * Zuschauer selbst – sein Fahrersitz ist dort der erste Sitzplatz (cap + 1 Plätze).
+ */
+function convoy(n, cap, make) {
+  const count = n <= cap ? 1 : 1 + Math.ceil((n - cap) / (cap + 1));
+  return Array.from({ length: count }, (_, i) => {
+    const u = make(i);
+    if (i === 0) return u;
+    return { ...u, seats: [{ ...u.driver, scale: u.seats[0]?.scale, driverSeat: true }, ...u.seats], driver: null };
+  });
+}
+
+/**
  * Liefert die Fahrzeugbeschreibung für Fahrzeug + Land.
- * layout(n) → { units: [{ x, len, gap, kind, seats: [{ dx, y, mode }], driver: { dx, y, mode, scale } | null, npc }], seats: [{ unit, idx, dx, y, mode, x }], len }
+ * layout(n) → { units: [{ x, len, gap, kind, seats: [{ dx, y, mode }], driver: { dx, y, mode, scale } | null }], seats: [{ unit, idx, dx, y, mode, x }], len }
  */
 export function makeVehicle(id = 'train', country = 'TH') {
   const V = { id, country, ground: id === 'train' ? 'rail' : 'road', helmets: false, wire: false };
@@ -409,13 +422,12 @@ export function makeVehicle(id = 'train', country = 'TH') {
   if (id === 'bus') {
     Object.assign(V, {
       labels: { clock: ['Bus kommt in', 'Bus fährt ein!'], place: 'an der Haltestelle' },
-      unitsFor: (n) => Array.from({ length: Math.max(1, Math.ceil(n / BUS.seats.length)) }, (_, i) => ({
+      unitsFor: (n) => convoy(n, BUS.seats.length, (i) => ({
         kind: 'bus', len: BUS.len, gap: i ? BUS.gap : 0,
         seats: BUS.seats.map((dx) => ({ dx, y: BUS.winBot + 6, mode: 'shoulder' })),
         driver: { dx: 46, y: BUS.winBot + 14, mode: 'chin', scale: i ? PASSENGER_SCALE : 1.3, clip: BUS.winBot + 21 },
-        npc: i > 0 ? 'cap' : false,
       })),
-      draw: (ctx, x, u, o) => drawBus(ctx, x, { country, rot: o.rot, seat: o.seat, driver: o.driver, idx: u.index }),
+      draw: (ctx, x, u, o) => drawBus(ctx, x, { country, rot: o.rot, seat: o.seat, driver: o.driver, idx: u.index, nSeats: u.seats.length }),
       exhaust: (u) => ({ dx: u.len + 2, y: BUS.bot - 8, kind: 'small' }),
       bannerTop: BUS.top,
       sound: roadSound('bus'),
@@ -423,13 +435,12 @@ export function makeVehicle(id = 'train', country = 'TH') {
   } else if (id === 'tuktuk') {
     Object.assign(V, {
       labels: { clock: ['Tuk-Tuk kommt in', 'Tuk-Tuks sind da!'], place: 'am Straßenrand' },
-      unitsFor: (n) => Array.from({ length: Math.max(1, Math.ceil(n / 2)) }, (_, i) => ({
+      unitsFor: (n) => convoy(n, TUK.seats.length, (i) => ({
         kind: 'tuktuk', len: TUK.len, gap: i ? TUK.gap : 0,
         seats: TUK.seats.map((dx) => ({ dx, y: TUK.seatY, mode: 'hip', scale: SMALL_SCALE })),
         driver: { dx: TUK.driverX, y: TUK.seatY - 6, mode: 'hip', scale: i ? SMALL_SCALE : 1.2 },
-        npc: i > 0,
       })),
-      draw: (ctx, x, u, o) => drawTukTuk(ctx, x, { rot: o.rot, seat: o.seat, driver: o.driver, idx: u.index }),
+      draw: (ctx, x, u, o) => drawTukTuk(ctx, x, { rot: o.rot, seat: o.seat, driver: o.driver, idx: u.index, nSeats: u.seats.length }),
       exhaust: (u) => ({ dx: u.len - 4, y: ROAD.y - 20, kind: 'small' }),
       bannerTop: TUK.roof,
       sound: roadSound('small'),
@@ -437,13 +448,12 @@ export function makeVehicle(id = 'train', country = 'TH') {
   } else if (id === 'saleng') {
     Object.assign(V, {
       labels: { clock: ['Saleng kommt in', 'Saleng ist da!'], place: 'am Straßenrand' },
-      unitsFor: (n) => Array.from({ length: Math.max(1, Math.ceil(n / 2)) }, (_, i) => ({
+      unitsFor: (n) => convoy(n, SAL.seats.length, (i) => ({
         kind: 'saleng', len: SAL.len, gap: i ? SAL.gap : 0,
         seats: SAL.seats.map((dx) => ({ dx, y: SAL.deckY - 6, mode: 'hip', scale: SMALL_SCALE })),
         driver: { dx: SAL.driverX + 20, y: SAL.seatY - 4, mode: 'hip', scale: i ? SMALL_SCALE : 1.2 },
-        npc: i > 0,
       })),
-      draw: (ctx, x, u, o) => drawSaleng(ctx, x, { rot: o.rot, seat: o.seat, driver: o.driver, idx: u.index }),
+      draw: (ctx, x, u, o) => drawSaleng(ctx, x, { rot: o.rot, seat: o.seat, driver: o.driver, idx: u.index, nSeats: u.seats.length }),
       exhaust: (u) => ({ dx: 150, y: ROAD.y - 30, kind: 'small' }),
       bannerTop: SAL.seatY - 90,
       sound: roadSound('small'),

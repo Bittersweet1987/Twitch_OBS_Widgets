@@ -2,6 +2,9 @@
 
 Versionsschema `x.y.z`: Jedes Update erhöht `z`. `y` und `x` werden nur auf ausdrückliche Anweisung erhöht.
 
+## 1.1.2
+- Kolonnen (Bus, Tuk-Tuk, Saleng): Nur das erste Fahrzeug fährt der Raidleader, alle weiteren steuert ein Zuschauer aus dem Chat (mit Namen). Dadurch passen auch mehr Fahrgäste in jedes weitere Fahrzeug.
+
 ## 1.1.1
 - Neue Länder: Deutschland, Österreich, Schweiz und Thailand – jeweils mit eigener Kulisse, eigenem Bahnhof und passenden Zugfarben (in DE/AT/CH als E-Lok mit Oberleitung).
 - Thailand: neben dem Bahnhof stehen jetzt ein Tempel und eine Buddha-Statue.

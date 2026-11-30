@@ -10,7 +10,6 @@
 import { buildAvatar, releaseAvatar, drawFigure } from './avatar-render.js';
 import { drawScenery, drawGround, drawWire, drawTrackside, drawClock, setStationName, THEMES } from './countries.js';
 import { makeVehicle, layoutVehicle, drawHelmet, PASSENGER_SCALE } from './vehicles.js';
-import { leaderAvatar, AvatarPool } from '../shared/avatar-catalog.js';
 import { resolveScene } from '../shared/scenes.js';
 import { makeCanvas, clamp01, easeInOut, lerp, outlinedText, rr, fs, OUTLINE, UI_FONT, THAI_FONT } from './gfx.js';
 
@@ -289,12 +288,6 @@ export class BandDirector {
     st.trainLen = st.L.len;
     st.seatOcc = new Array(st.L.seats.length).fill(null);
     st.leaderAv ||= buildAvatar(st.raid.leader?.avatar || {}, 1.42 * st.k * 1.05, { chibi: true, back: false });
-    // Fahrer der übrigen Einheiten (Bus, Tuk-Tuk, Saleng): kleiner, wiederverwendeter Pool
-    if (!st.npcAvs) {
-      const npc = st.L.units.find((u) => u.npc)?.npc;
-      const pool = new AvatarPool();
-      st.npcAvs = npc ? Array.from({ length: 4 }, () => buildAvatar(npc === 'cap' ? leaderAvatar() : pool.next(), PASSENGER_SCALE * st.k, { chibi: true, back: false })) : [];
-    }
     st.helmetOf = (i) => HELMETS[(i * 7 + 3) % HELMETS.length];
     const sp = st.speed;
     st.T = {};
@@ -325,7 +318,6 @@ export class BandDirector {
     this.audio.stopAll();
     for (const f of st.figs) releaseAvatar(f.av);
     releaseAvatar(st.leaderAv);
-    for (const av of st.npcAvs || []) releaseAvatar(av);
     st.layer.width = 0;
     st.layer.height = 0;
     st.figs.length = 0;
@@ -730,10 +722,8 @@ export class BandDirector {
       if (x + u.len < -40) continue;
       const seat = u.seats.length ? (c, j) => this._drawSeat(c, st, u, j, x, tags) : null;
       let driver = null;
-      if (u.driver) {
-        const av = u.index === 0 ? st.leaderAv : st.npcAvs[u.index % Math.max(1, st.npcAvs.length)];
-        if (av) driver = (c) => this._drawDriver(c, st, u, av, x);
-      }
+      // Nur die erste Einheit fährt der Raidleader; die übrigen fahren Zuschauer (Sitzplatz)
+      if (u.driver && u.index === 0 && st.leaderAv) driver = (c) => this._drawDriver(c, st, u, st.leaderAv, x);
       V.draw(ctx, x, u, { rot, seat, driver, t });
     }
     if (n === 0 && st.boardSched && t < st.T.board1 && st.banner) {
@@ -775,7 +765,11 @@ export class BandDirector {
     const sx = x + spec.dx;
     const base = seatFeet(f.av, spec, sc);
     const feetY = base + bob + (1 - settle) * -8;
-    drawFigure(ctx, f.av, { x: sx, y: feetY, scale: sc, facing: 1, noLegs: true, wave: (gi + Math.floor(t / 2.5)) % 4 === 0 ? 1 : 0, waveT: t + gi });
+    ctx.save();
+    if (spec.clip) { ctx.beginPath(); ctx.rect(x - 400, 0, u.len + 800, spec.clip); ctx.clip(); }
+    const wave = !spec.driverSeat && (gi + Math.floor(t / 2.5)) % 4 === 0 ? 1 : 0; // Fahrer behalten die Hände am Lenker
+    drawFigure(ctx, f.av, { x: sx, y: feetY, scale: sc, facing: 1, noLegs: true, wave, waveT: t + gi });
+    ctx.restore();
     if (st.V.helmets) drawHelmet(ctx, f.av, sx, feetY, sc, st.helmetOf(gi));
     if (st.showNames) tags.push({ name: f.p.name, color: f.p.color, x: sx, y: base + f.av.m.top * sc - 12 });
   }
