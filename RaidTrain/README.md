@@ -125,7 +125,7 @@ Refresh-Tokens. Die Anmeldung erneuert sich damit automatisch, statt regelmäßi
 - `npm start` startet nur den Server (ohne App-Fenster) unter `http://localhost:4580/`.
 - `overlay.html?demo=25&gather=10` zeigt eine Demo ohne Server. Weitere Parameter:
   `&country=DE|AT|CH|TH`, `&vehicle=train|bus|motorbike|tuktuk|saleng`, `&t=15` friert die Zeit ein,
-  `&sound=1` mit Ton, `&bg=scene` mit Hintergrundverlauf.
+  `&sound=1` mit Ton, `&bg=scene` mit Hintergrundverlauf, `&seed=7` immer dieselben Figuren.
 
 ## Sicherheit und Einschränkungen
 

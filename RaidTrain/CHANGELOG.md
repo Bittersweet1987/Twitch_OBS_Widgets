@@ -2,6 +2,10 @@
 
 Versionsschema `x.y.z`: Jedes Update erhöht `z`. `y` und `x` werden nur auf ausdrückliche Anweisung erhöht.
 
+## 1.1.5
+- README: Animationen neu aufgenommen – Figuren und Raidleader bleiben jetzt in jedem Bild gleich (vorher wechselten sie von Bild zu Bild).
+- Demo-Modus: `?seed=N` macht den Ablauf reproduzierbar (für Aufnahmen).
+
 ## 1.1.4
 - Aufgeräumteres Bild: Namen der Fahrgäste überdecken weder den Raidleader-Banner noch die Uhr, den Aufruftext oder sich gegenseitig. Findet ein Name keinen freien Platz nahe seiner Figur, wird er kurz ausgeblendet.
 - Der Raidleader-Banner liegt jetzt über Rauch und Figuren und hat eine dezente Unterlage, damit er immer lesbar ist.
