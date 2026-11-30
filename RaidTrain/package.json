@@ -1,7 +1,7 @@
 {
   "name": "raid-train",
   "version": "1.0.0",
-  "description": "Thailand Raid Train – interaktive OBS-Raid-Animation für Twitch",
+  "description": "Raid Train – OBS-Animation für eingehende Twitch-Raids",
   "type": "module",
   "private": true,
   "main": "server/index.js",
