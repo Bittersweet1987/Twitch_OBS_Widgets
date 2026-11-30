@@ -45,9 +45,20 @@ async function play(raid) {
   }
 }
 
+let serverVersion = null;
+function reloadWhenIdle() {
+  if (director.busy) { setTimeout(reloadWhenIdle, 2000); return; }
+  location.reload();
+}
+
 function handle(msg) {
   switch (msg.type) {
     case 'hello':
+      // Neue App-Version (nach einem Update): Seite neu laden, sobald gerade keine Animation läuft
+      if (serverVersion && msg.version && msg.version !== serverVersion) { reloadWhenIdle(); return; }
+      serverVersion = msg.version || serverVersion;
+      applySettings(msg.settings);
+      break;
     case 'settings':
       applySettings(msg.settings);
       break;

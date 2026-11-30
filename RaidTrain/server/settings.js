@@ -42,6 +42,12 @@ export const DEFAULT_SETTINGS = Object.freeze({
     scenes: [],
     sourceName: 'Raid Train',
   },
+  test: {
+    count: 10,
+    leaderName: 'Testraider',
+    mode: 'capture', // 'capture' = mit Erfassungsphase, 'direct' = direkt
+    windowSeconds: 15,
+  },
   server: {
     port: 4580,
   },
@@ -68,6 +74,7 @@ export function sanitizeSettings(input, base = DEFAULT_SETTINGS) {
   const au = i.audio || {};
   const s = i.server || {};
   const o = i.obs || {};
+  const te = i.test || {};
   const ignored = Array.isArray(c.ignoredUsers) ? c.ignoredUsers : base.capture.ignoredUsers;
   return {
     twitch: {
@@ -104,6 +111,12 @@ export function sanitizeSettings(input, base = DEFAULT_SETTINGS) {
       sceneName: str(o.sceneName, base.obs.sceneName, 80) || 'Raid Train',
       sourceName: str(o.sourceName, base.obs.sourceName, 80) || 'Raid Train',
       scenes: Array.isArray(o.scenes) ? [...new Set(o.scenes.map((x) => String(x).slice(0, 80)).filter(Boolean))].slice(0, 50) : base.obs.scenes,
+    },
+    test: {
+      count: Math.round(num(te.count, base.test?.count ?? 10, 0, 500)),
+      leaderName: str(te.leaderName, base.test?.leaderName ?? 'Testraider', 25).replace(/[^\w]/g, '') || 'Testraider',
+      mode: te.mode === 'direct' ? 'direct' : (te.mode === 'capture' ? 'capture' : (base.test?.mode || 'capture')),
+      windowSeconds: Math.round(num(te.windowSeconds, base.test?.windowSeconds ?? 15, 3, 300)),
     },
     server: {
       port: Math.round(num(s.port, base.server.port, 1024, 65535)),

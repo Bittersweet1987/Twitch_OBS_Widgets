@@ -48,6 +48,12 @@ function showPage() {
 window.addEventListener('hashchange', showPage);
 
 // ---- Formular <-> Einstellungen --------------------------------------------------------------
+let testMode = 'capture';
+function setTestMode(mode) {
+  testMode = mode === 'direct' ? 'direct' : 'capture';
+  $$('#modeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.mode === testMode));
+  $('testWindow').classList.toggle('hidden', testMode !== 'capture');
+}
 const PRESETS = ['10', '15', '20', '30', '45', '60', '90', '120'];
 let obsScenes = [];
 let obsCurrentScene = '';
@@ -76,6 +82,12 @@ function fillForm(s) {
   $('announcement').checked = s.audio.announcement !== false;
   setVal('announcementText', s.audio.announcementText);
   $('obsUrl').value = `${location.origin}/overlay`;
+  // Test-Raid-Werte (bleiben über Neustarts und Updates erhalten)
+  setVal('testCount', s.test.count);
+  setVal('testLeader', s.test.leaderName);
+  setVal('testWindow', s.test.windowSeconds);
+  setTestMode(s.test.mode);
+  $$('#countSeg button').forEach((b) => b.classList.toggle('on', b.dataset.n === String(s.test.count)));
   setVal('obsHost', s.obs.host);
   setVal('obsPort', s.obs.port);
   $('obsPassword').placeholder = s.obs.hasPassword ? '••••••••  (gespeichert)' : 'kein Passwort';
@@ -110,6 +122,12 @@ function readForm() {
       stationNameEn: $('stationNameEn').value,
     },
     audio: { enabled: $('audioEnabled').checked, volume: Number($('volume').value), announcement: $('announcement').checked, announcementText: $('announcementText').value },
+    test: {
+      count: Number($('testCount').value),
+      leaderName: $('testLeader').value.trim(),
+      mode: testMode,
+      windowSeconds: Number($('testWindow').value),
+    },
     obs: {
       host: $('obsHost').value.trim(),
       port: Number($('obsPort').value),
@@ -158,7 +176,7 @@ function scheduleSave() {
     } catch (e) { toast(`Speichern fehlgeschlagen: ${e.message}`, 'err'); }
   }, 450);
 }
-const NO_AUTOSAVE = ['testCount', 'testLeader', 'testWindow', 'obsUrl', 'previewOn', 'obsPassword'];
+const NO_AUTOSAVE = ['obsUrl', 'previewOn', 'obsPassword'];
 $$('input, select, textarea').forEach((el) => {
   if (NO_AUTOSAVE.includes(el.id) || el.closest('#sceneList')) return;
   const ev = ['range', 'text', 'number'].includes(el.type) || el.tagName === 'TEXTAREA' ? 'input' : 'change';
@@ -388,19 +406,18 @@ $('btn-disconnect').onclick = async () => {
 $('btn-reconnect').onclick = () => api('POST', '/api/twitch/reconnect').then(() => toast('Wird neu verbunden …', 'ok')).catch((e) => toast(e.message, 'err'));
 
 // ---- Test-Raid & Warteschlange ----------------------------------------------------------------
-let testMode = 'capture';
 $('countSeg').addEventListener('click', (e) => {
   const n = e.target.dataset.n;
   if (n == null) return;
   $('testCount').value = n;
   $$('#countSeg button').forEach((b) => b.classList.toggle('on', b === e.target));
+  scheduleSave();
 });
 $('testCount').addEventListener('input', () => $$('#countSeg button').forEach((b) => b.classList.toggle('on', b.dataset.n === $('testCount').value)));
 $('modeSeg').addEventListener('click', (e) => {
   if (!e.target.dataset.mode) return;
-  testMode = e.target.dataset.mode;
-  $$('#modeSeg button').forEach((b) => b.classList.toggle('on', b === e.target));
-  $('testWindow').classList.toggle('hidden', testMode !== 'capture');
+  setTestMode(e.target.dataset.mode);
+  scheduleSave();
 });
 $('btn-test').onclick = async () => {
   try {
@@ -452,12 +469,16 @@ function addLog(entry) {
 
 // ---- WebSocket ------------------------------------------------------------------------------
 let retry = 0;
+let appVersion = null;
 function connect() {
   const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?role=admin`);
   ws.onopen = () => { retry = 0; $('conn').innerHTML = '<span class="dot ok"></span>Verbunden'; };
   ws.onmessage = (ev) => {
     const msg = JSON.parse(ev.data);
-    if (msg.type === 'state') { state = msg.state; renderState(); }
+    if (msg.type === 'hello') {
+      if (appVersion && msg.version && msg.version !== appVersion) { location.reload(); return; }
+      appVersion = msg.version || appVersion;
+    } else if (msg.type === 'state') { state = msg.state; renderState(); }
     else if (msg.type === 'settings') { settings = msg.settings; fillForm(settings); }
     else if (msg.type === 'logs') { $('log').innerHTML = ''; msg.entries.forEach(addLog); }
     else if (msg.type === 'log') addLog(msg.entry);

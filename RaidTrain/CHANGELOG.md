@@ -2,6 +2,11 @@
 
 Versionsschema `x.y.z`: Jedes Update erhöht `z`. `y` und `x` werden nur auf ausdrückliche Anweisung erhöht.
 
+## 1.0.5
+- Absolute Stille zwischen den Ereignissen: Hintergrundgeräusche (auch Vogelzwitschern) entfernt. Kein Brummton mehr beim Einsteigen, kein Bremsquietschen mehr.
+- Das OBS-Overlay lädt sich nach einem Update automatisch neu (sobald keine Animation läuft). Vorher lief in OBS bis zum manuellen Neuladen noch der alte Code weiter.
+- Die Werte für den Test-Raid (Anzahl, Raidleader, Ablauf, Erfassungszeit) werden gespeichert und bleiben auch nach Updates erhalten.
+
 ## 1.0.4
 - Kein Motorgeräusch mehr – auch kein Brummen oder Pfeifen während der Fahrt.
 - Kein Rauschen mehr beim Einsteigen (die vielen gleichzeitigen Schrittgeräusche sind entfernt, Druckluft leiser, Bremsen leiser).

@@ -118,11 +118,12 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), port, fetchImpl, 
   // ---- WebSocket-Nachrichten -----------------------------------------------------------------
   hub.on('connect', (conn) => {
     if (conn.meta.role === 'admin') {
+      conn.send({ type: 'hello', version: APP_INFO.version });
       conn.send({ type: 'state', state: state() });
       conn.send({ type: 'logs', entries: logger.entries.slice(-120) });
       conn.send({ type: 'settings', settings: settings.adminView() });
     } else {
-      conn.send({ type: 'hello', settings: settings.overlayView(), role: conn.meta.role });
+      conn.send({ type: 'hello', settings: settings.overlayView(), role: conn.meta.role, version: APP_INFO.version });
       log('overlay').info(`${conn.meta.role === 'overlay' ? 'OBS-Browser-Quelle' : 'Vorschau'} verbunden.`);
       if (!queue.current) {
         for (const g of processor.gatherState()) conn.send({ type: 'gather-sync', ...g });

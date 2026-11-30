@@ -1,9 +1,9 @@
 // Klanggestaltung (WebAudio). Alle Geräusche werden live erzeugt und laufen durch einen gemeinsamen
 // Bahnhofshall, damit sie im selben "Raum" klingen:
 //  * Bahnhofsdurchsage: Dreiklang-Gong + Windows-Sprachausgabe mit Lautsprecher-Klangfarbe und Echo
-//  * Dampfpfeife, Schienenstöße pro Drehgestell, leises Bremsquietschen, Druckluft
-//  * Pfeife des Fahrdienstleiters, vereinzeltes Vogelzwitschern
-//  * kein Motorgeräusch und kein Dauerrauschen
+//  * Dampfpfeife, Schienenstöße pro Drehgestell, Druckluft beim Halt
+//  * Pfeife des Fahrdienstleiters
+//  * kein Motorgeräusch, keine Hintergrundgeräusche: zwischen den Ereignissen ist es still
 // Im Leerlauf läuft nichts – keine Dauerschleifen.
 
 function makeIR(ctx, seconds, decay, pre = 0.01) {
@@ -270,28 +270,8 @@ export class TrainAudio {
     this.horn(false, 1.3, 0.75);
   }
 
-  /** Bremsquietschen kurz vor dem Halt. */
-  brake(dur = 2.2) {
-    if (!this._ensure()) return;
-    const c = this.ctx;
-    const t = this.now;
-    const bus = this._bus(0.7, 0.4);
-    for (const [f, g] of [[2380, 0.012], [2410, 0.008]]) {
-      const o = c.createOscillator();
-      o.frequency.setValueAtTime(f, t);
-      o.frequency.linearRampToValueAtTime(f * 0.94, t + dur);
-      const vib = c.createOscillator(); vib.frequency.value = 5 + Math.random() * 4;
-      const vg = c.createGain(); vg.gain.value = f * 0.004;
-      vib.connect(vg).connect(o.frequency);
-      const gn = c.createGain();
-      gn.gain.setValueAtTime(0.0001, t);
-      gn.gain.linearRampToValueAtTime(g, t + dur * 0.3);
-      gn.gain.linearRampToValueAtTime(g * 1.6, t + dur * 0.85);
-      gn.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      o.connect(gn).connect(bus);
-      o.start(t); vib.start(t); o.stop(t + dur + 0.1); vib.stop(t + dur + 0.1);
-    }
-  }
+  /** Kein Bremsquietschen (würde als Pfeifton wahrgenommen). */
+  brake() {}
 
   /** Druckluft ablassen ("Pschhh") beim Halt und vor der Abfahrt. */
   hiss(gain = 0.08) {
@@ -323,57 +303,19 @@ export class TrainAudio {
     }
   }
 
-  pop() {
-    if (!this.ctx || !this.enabled) return;
-    // dumpfer Schritt/Sprung auf das Waggonblech
-    const t = this.now;
-    const bus = this._bus(0.7, 0.2);
-    this._tone(110, { t, dur: 0.14, gain: 0.12, release: 0.13, dest: bus });
-    this._noise({ t, dur: 0.08, freq: 1400, q: 2, gain: 0.05, decay: 0.07, dest: bus });
-  }
+  /** Sprung in den Waggon: bewusst stumm – viele Sprünge kurz nacheinander ergäben einen Brummton. */
+  pop() {}
+
 
   /** Schritte sind bewusst stumm: viele gleichzeitige Schritte ergäben ein Rauschen. */
   step() {}
 
 
   // ------------------------------------------------------------------------------------ Umgebung
-  /** Dezente Umgebung: nur vereinzeltes Vogelzwitschern – kein Dauerrauschen. */
-  startAmbience() {
-    if (!this._ensure() || this.amb) return;
-    const c = this.ctx;
-    const out = c.createGain();
-    out.gain.value = 1;
-    out.connect(this._bus(1, 0.3));
-    this.amb = { out, nodes: [], birdTimer: setInterval(() => this._bird(out), 2600) };
-  }
+  /** Keine Hintergrundgeräusche: Zwischen den Ereignissen ist es komplett still. */
+  startAmbience() {}
 
-  _bird(out) {
-    if (!this.ctx || Math.random() < 0.45) return;
-    const t = this.now;
-    const base = 2400 + Math.random() * 1600;
-    for (let i = 0; i < 2 + Math.floor(Math.random() * 3); i++) {
-      const o = this.ctx.createOscillator();
-      const s = t + i * 0.12;
-      o.frequency.setValueAtTime(base, s);
-      o.frequency.exponentialRampToValueAtTime(base * 1.4, s + 0.06);
-      const g = this.ctx.createGain();
-      g.gain.setValueAtTime(0.0001, s);
-      g.gain.linearRampToValueAtTime(0.009, s + 0.01);
-      g.gain.exponentialRampToValueAtTime(0.0001, s + 0.08);
-      o.connect(g).connect(out);
-      o.start(s); o.stop(s + 0.1);
-    }
-  }
-
-  stopAmbience() {
-    if (!this.amb) return;
-    const a = this.amb;
-    this.amb = null;
-    clearInterval(a.birdTimer);
-    const t = this.now;
-    a.out.gain.setTargetAtTime(0, t, 0.5);
-    for (const s of a.nodes) { try { s.stop(t + 2.5); } catch { /* egal */ } }
-  }
+  stopAmbience() {}
 
   stopAll() {
     this.stopEngine();
