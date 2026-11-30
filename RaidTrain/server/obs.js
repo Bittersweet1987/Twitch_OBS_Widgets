@@ -101,24 +101,35 @@ export function obsInfo(cfg, opts) {
 }
 
 /**
- * Browser-Quelle anlegen/aktualisieren.
+ * Browser-Quelle anlegen/aktualisieren – zwei Wege:
+ *  mode 'new':      neue Szene `sceneName` anlegen (falls nötig) und die Quelle hineinlegen
+ *  mode 'existing': dieselbe Quelle in eine oder mehrere bestehende Szenen `scenes` einfügen
+ * Die Quelle existiert in OBS nur einmal; weitere Szenen erhalten einen Verweis darauf.
  * @param {object} cfg   Verbindung { host, port, password }
- * @param {object} o     { mode: 'new'|'existing', sceneName, sourceName, url, embedInto: string[] }
+ * @param {object} o     { mode, sceneName, scenes: string[], sourceName, url }
  */
 export function obsSetup(cfg, o, opts) {
   return withObs(cfg, async (s) => {
-    const sceneName = String(o.sceneName || '').trim();
     const sourceName = String(o.sourceName || 'Raid Train').trim();
-    if (!sceneName) throw new Error('Bitte einen Szenennamen angeben.');
     const video = await s.request('GetVideoSettings');
     const list = await s.request('GetSceneList');
     const scenes = (list.scenes || []).map((x) => x.sceneName);
     const steps = [];
 
-    if (!scenes.includes(sceneName)) {
-      if (o.mode === 'existing') throw new Error(`Die Szene „${sceneName}“ gibt es in OBS nicht.`);
-      await s.request('CreateScene', { sceneName });
-      steps.push(`Szene „${sceneName}“ erstellt`);
+    let targets;
+    if (o.mode === 'existing') {
+      targets = [...new Set((o.scenes || []).map((x) => String(x).trim()).filter(Boolean))];
+      if (!targets.length) throw new Error('Bitte mindestens eine Szene auswählen.');
+      const missing = targets.filter((t) => !scenes.includes(t));
+      if (missing.length) throw new Error(`Diese Szene gibt es in OBS nicht: ${missing.join(', ')}`);
+    } else {
+      const sceneName = String(o.sceneName || '').trim();
+      if (!sceneName) throw new Error('Bitte einen Namen für die neue Szene angeben.');
+      if (!scenes.includes(sceneName)) {
+        await s.request('CreateScene', { sceneName });
+        steps.push(`Szene „${sceneName}“ erstellt`);
+      }
+      targets = [sceneName];
     }
 
     // Browser-Quelle in Canvas-Auflösung, damit sie 1:1 und gestochen scharf dargestellt wird
@@ -132,42 +143,32 @@ export function obsSetup(cfg, o, opts) {
       restart_when_active: false,
     };
     const inputs = await s.request('GetInputList', { inputKind: 'browser_source' });
-    const exists = (inputs.inputs || []).some((i) => i.inputName === sourceName);
-    let sceneItemId;
+    let exists = (inputs.inputs || []).some((i) => i.inputName === sourceName);
     if (exists) {
       await s.request('SetInputSettings', { inputName: sourceName, inputSettings, overlay: true });
       steps.push(`Quelle „${sourceName}“ aktualisiert`);
-      try {
-        sceneItemId = (await s.request('GetSceneItemId', { sceneName, sourceName })).sceneItemId;
-      } catch {
-        sceneItemId = (await s.request('CreateSceneItem', { sceneName, sourceName, sceneItemEnabled: true })).sceneItemId;
-        steps.push(`Quelle zur Szene „${sceneName}“ hinzugefügt`);
-      }
-    } else {
-      sceneItemId = (await s.request('CreateInput', { sceneName, inputName: sourceName, inputKind: 'browser_source', inputSettings, sceneItemEnabled: true })).sceneItemId;
-      steps.push(`Browser-Quelle „${sourceName}“ angelegt`);
     }
-    await s.request('SetSceneItemEnabled', { sceneName, sceneItemId, sceneItemEnabled: true });
-    await s.request('SetSceneItemTransform', { sceneName, sceneItemId, sceneItemTransform: { positionX: 0, positionY: 0, scaleX: 1, scaleY: 1, rotation: 0, boundsType: 'OBS_BOUNDS_NONE' } });
-    // ganz nach oben (oberste Ebene), damit das Band über allem liegt
-    const items = await s.request('GetSceneItemList', { sceneName });
-    await s.request('SetSceneItemIndex', { sceneName, sceneItemId, sceneItemIndex: Math.max(0, (items.sceneItems || []).length - 1) });
 
-    // Neue Szene zusätzlich als verschachtelte Szene in andere Szenen einbetten
-    if (o.mode === 'new') {
-      for (const target of o.embedInto || []) {
-        if (target === sceneName || !scenes.includes(target)) continue;
-        let id;
+    for (const sceneName of targets) {
+      let sceneItemId;
+      if (!exists) {
+        sceneItemId = (await s.request('CreateInput', { sceneName, inputName: sourceName, inputKind: 'browser_source', inputSettings, sceneItemEnabled: true })).sceneItemId;
+        exists = true;
+        steps.push(`Browser-Quelle „${sourceName}“ in „${sceneName}“ angelegt`);
+      } else {
         try {
-          id = (await s.request('GetSceneItemId', { sceneName: target, sourceName: sceneName })).sceneItemId;
+          sceneItemId = (await s.request('GetSceneItemId', { sceneName, sourceName })).sceneItemId;
         } catch {
-          id = (await s.request('CreateSceneItem', { sceneName: target, sourceName: sceneName, sceneItemEnabled: true })).sceneItemId;
-          steps.push(`In Szene „${target}“ eingebettet`);
+          sceneItemId = (await s.request('CreateSceneItem', { sceneName, sourceName, sceneItemEnabled: true })).sceneItemId;
+          steps.push(`Zu „${sceneName}“ hinzugefügt`);
         }
-        const its = await s.request('GetSceneItemList', { sceneName: target });
-        await s.request('SetSceneItemIndex', { sceneName: target, sceneItemId: id, sceneItemIndex: Math.max(0, (its.sceneItems || []).length - 1) });
       }
+      await s.request('SetSceneItemEnabled', { sceneName, sceneItemId, sceneItemEnabled: true });
+      await s.request('SetSceneItemTransform', { sceneName, sceneItemId, sceneItemTransform: { positionX: 0, positionY: 0, scaleX: 1, scaleY: 1, rotation: 0, boundsType: 'OBS_BOUNDS_NONE' } });
+      // ganz nach oben (oberste Ebene), damit das Band über allem liegt
+      const items = await s.request('GetSceneItemList', { sceneName });
+      await s.request('SetSceneItemIndex', { sceneName, sceneItemId, sceneItemIndex: Math.max(0, (items.sceneItems || []).length - 1) });
     }
-    return { steps, canvas: { width: video.baseWidth, height: video.baseHeight } };
+    return { steps, scenes: targets, canvas: { width: video.baseWidth, height: video.baseHeight } };
   }, opts);
 }

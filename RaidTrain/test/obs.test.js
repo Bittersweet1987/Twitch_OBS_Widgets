@@ -63,24 +63,33 @@ test('Falsches Passwort wird verständlich gemeldet', async () => {
   await assert.rejects(() => obsInfo({ host: 'x', port: 1, password: 'falsch' }, { WebSocketImpl: WS }), /Passwort ist falsch/);
 });
 
-test('Neue Szene: Szene + Browser-Quelle in Canvas-Größe, eingebettet in Live-Szene', async () => {
+test('Neue Szene: Szene samt Browser-Quelle in Canvas-Größe, ohne Duplikate beim Wiederholen', async () => {
   const { WS, state } = fakeObs();
-  const res = await obsSetup({ host: 'x', port: 1 }, { mode: 'new', sceneName: 'Raid Train', sourceName: 'Raid Train', url: 'http://localhost:4580/overlay', embedInto: ['Live'] }, { WebSocketImpl: WS });
+  const cfg = { host: 'x', port: 1 };
+  const o = { mode: 'new', sceneName: 'Raid Train', sourceName: 'Raid Train', url: 'http://localhost:4580/overlay' };
+  const res = await obsSetup(cfg, o, { WebSocketImpl: WS });
   assert.ok(state.scenes.includes('Raid Train'));
   assert.equal(state.inputs['Raid Train'].url, 'http://localhost:4580/overlay');
   assert.equal(state.inputs['Raid Train'].width, 2560);
-  assert.ok(state.items.Live.some((i) => i.source === 'Raid Train'));
-  assert.ok(res.steps.length >= 3);
-  // Zweiter Durchlauf aktualisiert nur (keine Duplikate)
-  await obsSetup({ host: 'x', port: 1 }, { mode: 'new', sceneName: 'Raid Train', sourceName: 'Raid Train', url: 'http://localhost:4580/overlay', embedInto: ['Live'] }, { WebSocketImpl: WS });
+  assert.deepEqual(res.scenes, ['Raid Train']);
+  assert.ok(!state.items.Live.length, 'bestehende Szenen bleiben unberührt');
+  await obsSetup(cfg, o, { WebSocketImpl: WS });
   assert.equal(state.items['Raid Train'].length, 1);
-  assert.equal(state.items.Live.filter((i) => i.source === 'Raid Train').length, 1);
 });
 
-test('Bestehende Szene: Quelle wird dort angelegt, unbekannte Szene abgelehnt', async () => {
-  const { WS, state } = fakeObs();
-  await obsSetup({ host: 'x', port: 1 }, { mode: 'existing', sceneName: 'Live', sourceName: 'Raid Train', url: 'u' }, { WebSocketImpl: WS });
+test('Bestehende Szenen: eine Quelle, in mehrere Szenen eingefügt', async () => {
+  const { WS, state } = fakeObs({ scenes: ['Live', 'Pause', 'Just Chatting'] });
+  const res = await obsSetup({ host: 'x', port: 1 }, { mode: 'existing', scenes: ['Live', 'Just Chatting'], sourceName: 'Raid Train', url: 'u' }, { WebSocketImpl: WS });
+  assert.equal(Object.keys(state.inputs).length, 1);
   assert.ok(state.items.Live.some((i) => i.source === 'Raid Train'));
+  assert.ok(state.items['Just Chatting'].some((i) => i.source === 'Raid Train'));
+  assert.ok(!state.items.Pause.length);
   assert.ok(!state.scenes.includes('Raid Train'));
-  await assert.rejects(() => obsSetup({ host: 'x', port: 1 }, { mode: 'existing', sceneName: 'Gibtsnicht', sourceName: 'Raid Train', url: 'u' }, { WebSocketImpl: WS }), /gibt es in OBS nicht/);
+  assert.deepEqual(res.scenes, ['Live', 'Just Chatting']);
+});
+
+test('Bestehende Szenen: leere Auswahl und unbekannte Szene werden abgelehnt', async () => {
+  const { WS } = fakeObs();
+  await assert.rejects(() => obsSetup({ host: 'x', port: 1 }, { mode: 'existing', scenes: [], sourceName: 'R', url: 'u' }, { WebSocketImpl: WS }), /mindestens eine Szene/);
+  await assert.rejects(() => obsSetup({ host: 'x', port: 1 }, { mode: 'existing', scenes: ['Gibtsnicht'], sourceName: 'R', url: 'u' }, { WebSocketImpl: WS }), /gibt es in OBS nicht/);
 });

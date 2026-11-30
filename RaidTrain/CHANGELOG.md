@@ -2,6 +2,11 @@
 
 Versionsschema `x.y.z`: Jedes Update erhöht `z`. `y` und `x` werden nur auf ausdrückliche Anweisung erhöht.
 
+## 1.0.1
+- Neue Einstellungsseite: Seitenleiste mit klaren Bereichen (Übersicht, Twitch, OBS, Teilnehmer, Animation, Ton, Test-Raid, Updates, Protokoll), Statusanzeigen und automatisches Speichern.
+- OBS-Einrichtung mit zwei klaren Wegen: neue Szene samt Quelle anlegen oder die Quelle zu einer oder mehreren bestehenden Szenen hinzufügen.
+- Szenenauswahl als übersichtliche, scrollbare Liste untereinander (mit Markierung der aktuellen Live-Szene).
+
 ## 1.0.0
 - Erste Version von **Raid Train**: Raid-Zug für **eingehende** Twitch-Raids als OBS-Browser-Quelle.
 - Bahnhof mit Live-Sammelphase: Jeder Chatter läuft als Comic-Figur in den Bahnhof, die Bahnhofsuhr zählt bis zur Einfahrt.

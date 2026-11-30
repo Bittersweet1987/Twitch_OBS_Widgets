@@ -199,13 +199,9 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), port, fetchImpl, 
     'POST /api/obs/clear-password': () => { settings.update({ obs: { password: '' } }); return settings.adminView(); },
     'POST /api/obs/setup': (b) => runObs(async () => {
       const o = settings.get().obs;
-      const mode = b.mode === 'existing' ? 'existing' : 'new';
-      const sceneName = mode === 'existing' ? (b.existingScene || o.existingScene) : (b.sceneName || o.sceneName);
+      const mode = o.mode === 'existing' ? 'existing' : 'new';
       const res = await obsSetup(obsCfg(b), {
-        mode, sceneName,
-        sourceName: b.sourceName || o.sourceName,
-        embedInto: mode === 'new' ? (b.embedInto || o.embedInto || []) : [],
-        url: overlayUrl(),
+        mode, sceneName: o.sceneName, scenes: o.scenes, sourceName: o.sourceName, url: overlayUrl(),
       });
       log('obs').info(`OBS eingerichtet: ${res.steps.join(', ') || 'alles schon vorhanden'}.`);
       const info = await obsInfo(obsCfg(b));

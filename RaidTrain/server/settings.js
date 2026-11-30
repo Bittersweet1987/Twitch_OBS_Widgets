@@ -38,11 +38,10 @@ export const DEFAULT_SETTINGS = Object.freeze({
     host: '127.0.0.1',
     port: 4455,
     password: '',
-    mode: 'new', // 'new' = eigene Szene, 'existing' = in bestehende Szene
+    mode: 'new', // 'new' = neue Szene samt Quelle, 'existing' = Quelle in eine oder mehrere bestehende Szenen
     sceneName: 'Raid Train',
-    existingScene: '',
+    scenes: [],
     sourceName: 'Raid Train',
-    embedInto: [],
   },
   server: {
     port: 4580,
@@ -105,9 +104,8 @@ export function sanitizeSettings(input, base = DEFAULT_SETTINGS) {
       password: typeof o.password === 'string' ? o.password.slice(0, 200) : base.obs.password,
       mode: o.mode === 'existing' ? 'existing' : (o.mode === 'new' ? 'new' : base.obs.mode),
       sceneName: str(o.sceneName, base.obs.sceneName, 80) || 'Raid Train',
-      existingScene: str(o.existingScene, base.obs.existingScene, 80),
       sourceName: str(o.sourceName, base.obs.sourceName, 80) || 'Raid Train',
-      embedInto: Array.isArray(o.embedInto) ? [...new Set(o.embedInto.map((x) => String(x).slice(0, 80)))].slice(0, 30) : base.obs.embedInto,
+      scenes: Array.isArray(o.scenes) ? [...new Set(o.scenes.map((x) => String(x).slice(0, 80)).filter(Boolean))].slice(0, 50) : base.obs.scenes,
     },
     server: {
       port: Math.round(num(s.port, base.server.port, 1024, 65535)),
