@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Raid Train – Avatar-Galerie</title>
+<style>
+  body { margin: 0; background: #f3e9d2; font-family: 'Segoe UI', sans-serif; }
+  h1 { font-size: 18px; margin: 12px 16px; color: #2b2230; }
+  canvas { display: block; }
+  .bar { margin: 0 16px 8px; display: flex; gap: 8px; }
+</style>
+</head>
+<body>
+<h1>Avatar-Galerie (Presets, Rückansicht, Laufen, Winken, generierte Varianten)</h1>
+<div class="bar"><button id="more">Neue Zufallsvarianten</button></div>
+<canvas id="c"></canvas>
+<script type="module">
+import { PRESETS, assignAvatars, leaderAvatar } from '../shared/avatar-catalog.js';
+import { buildAvatar, drawFigure, drawHeadOnly } from '../overlay/avatar-render.js';
+import { outlinedText } from '../overlay/gfx.js';
+
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+const dpr = window.devicePixelRatio || 1;
+const W = Math.min(window.innerWidth, 1800);
+const Q = new URLSearchParams(location.search); const SC = Number(Q.get('s') || 1.15); const cols = Number(Q.get('cols') || 12);
+const cellW = W / cols, cellH = 150 * SC;
+let avatars = [];
+let extra = [];
+function build(seed) {
+  avatars = PRESETS.map((p) => ({ label: p.label, av: buildAvatar(p, Math.max(2, SC) * dpr) }));
+  const gen = assignAvatars(Array.from({ length: 70 }, (_, i) => ({ name: 'v' + i })), seed).slice(PRESETS.length);
+  extra = gen.map((g) => ({ label: 'generiert', av: buildAvatar(g.avatar, Math.max(2, SC) * dpr) }));
+  extra.unshift({ label: 'Raidleader', av: buildAvatar(leaderAvatar('somechannel'), Math.max(2, SC) * dpr) });
+}
+build(42);
+document.getElementById('more').onclick = () => build(Math.random() * 1e9 | 0);
+const rows = () => Math.ceil((avatars.length + extra.length + 8) / cols) + 1;
+function frame(t) {
+  const H = rows() * cellH;
+  if (cv.width !== W * dpr || cv.height !== H * dpr) { cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px'; }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  const all = [...avatars, ...extra];
+  all.forEach((a, i) => {
+    const x = (i % cols) * cellW + cellW / 2;
+    const y = Math.floor(i / cols) * cellH + 130 * SC;
+    const mode = i % 4;
+    drawFigure(ctx, a.av, { x, y, scale: SC, facing: 1, view: 'front', bob: Math.sin(t / 400 + i) * 0.8,
+      wave: mode === 1 ? 1 : 0, waveT: t / 1000 });
+    ctx.font = '11px Segoe UI'; ctx.fillStyle = '#2b2230'; ctx.textAlign = 'center';
+    ctx.fillText(a.label, x, y + 16);
+  });
+  // Demo-Zeile: Rückansicht, Laufen, Kopf im Fenster
+  const base = all.length;
+  for (let k = 0; k < 8; k++) {
+    const i = base + k;
+    const x = (i % cols) * cellW + cellW / 2;
+    const y = Math.floor(i / cols) * cellH + 130 * SC;
+    const a = all[k * 3];
+    if (k < 3) drawFigure(ctx, a.av, { x, y, scale: SC, view: 'back', walk: t / 120 });
+    else if (k < 6) drawFigure(ctx, a.av, { x, y, scale: SC, facing: -1, walk: t / 120 });
+    else { ctx.fillStyle = '#3b3340'; ctx.fillRect(x - 40, y - 90, 80, 60); drawHeadOnly(ctx, a.av, x, y - 30, 0.9, { wave: true, waveT: t / 1000 }); }
+    ctx.font = '11px Segoe UI'; ctx.fillStyle = '#2b2230';
+    ctx.fillText(k < 3 ? 'Rückansicht' : k < 6 ? 'läuft' : 'im Fenster', x, y + 16);
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

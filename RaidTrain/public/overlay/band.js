@@ -1,0 +1,757 @@
+// Ablaufsteuerung im Band-Stil (unten im Stream):
+//  1. Sammelphase: Bahnhof über die ganze Breite, jeder Chatter läuft live in den Bahnhof und rennt
+//     herum, die Bahnhofsuhr zählt bis zur Zugankunft herunter.
+//  2. Der Zug fährt von rechts ein und hält (sichtbar sind so viele Waggons, wie in die Breite passen).
+//  3. Zufällig ausgewählte Fahrgäste springen in die sichtbaren Waggons, die übrigen laufen rechts
+//     aus dem Bild, um "dahinter" einzusteigen.
+//  4. Abfahrt: die Kamera fährt mit (der Bahnhof zieht nach rechts weg), danach rollt der Zug nach
+//     links durch, bis alle Waggons durch sind.
+// Im Leerlauf läuft keine Render-Schleife, die Leinwand ist leer und transparent.
+import { buildAvatar, releaseAvatar, drawFigure } from './avatar-render.js';
+import {
+  RAIL, LOCO, WAGON, PLATFORM_Y, PASSENGER_SCALE, LEADER_SCALE,
+  drawTrack, drawStationWide, drawClock, drawLoco, drawWagon, drawTrackside, nameTag, setStationNames,
+} from './strip.js';
+import { makeCanvas, clamp01, easeInOut, lerp, outlinedText, rr, fs, OUTLINE, UI_FONT, THAI_FONT } from './gfx.js';
+
+const H = 1080;
+const BAND_TOP = 590;
+const STOP_X = 60;
+const BUBBLES = ['สวัสดี!', 'Hype!', 'Choo choo!', 'Yay!', '♥', 'Zug!', '555', 'ไปกัน!', 'Hallo!', 'Wuhu!', 'Raid!'];
+const TRACKSIDE = ['palm', 'km', 'banana', 'signal', 'palm', 'km', 'palm', 'banana'];
+const MUTE = new Proxy({}, { get: () => () => {} });
+
+// Zeitplan in Sekunden bzw. Pixel/Sekunde bei Geschwindigkeit 1.0 (Einstellung teilt die Zeiten)
+export const TIMING = {
+  preCountdown: 9,      // Vorphase ohne Live-Erfassung (Test/Warteschlange)
+  arrive: 8.5,          // Einfahrt bis zum Halt
+  settle: 1.4,          // Halt, Druckluft, bevor das Einsteigen beginnt
+  walkSpeed: 200,       // Laufgeschwindigkeit zum Waggon
+  boardStagger: 0.55,   // Abstand zwischen zwei Einsteigenden
+  boardSpread: 5.5,     // maximale Staffelung bei vielen Einsteigenden
+  jump: 0.9,            // Sprung in den Waggon
+  leaveSpeed: 210,      // "hinten einsteigen": Laufen aus dem Bild
+  leaveSpread: 5,
+  afterBoard: 1.2,      // kurze Ruhe nach dem Einsteigen
+  departWait: 3.2,      // Pfiff, Horn, Anfahren
+  accel: 4.5,           // Beschleunigung bis Reisegeschwindigkeit
+  cruise: 300,          // Reisegeschwindigkeit (px/s)
+  maxPass: 55,          // Durchfahrt höchstens so lange (sehr große Raids fahren etwas schneller)
+};
+
+const rnd = (a, b) => a + Math.random() * (b - a);
+
+export class BandDirector {
+  constructor(canvas, audio) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.audio = audio;
+    this.settings = { animation: {}, audio: {} };
+    this.st = null;
+    this._raf = 0;
+    this.debugTime = null;
+  }
+
+  setSettings(s) {
+    this.settings = s;
+    this.audio.configure(s.audio || {});
+    const a = s.animation || {};
+    setStationNames(a.stationNameTh || 'ชุมทางเรด', a.stationNameEn || 'RAID JUNCTION');
+  }
+
+  get busy() { return !!this.st; }
+  get playing() { return !!this.st?.playing; }
+  get gatherId() { return this.st && !this.st.playing ? this.st.raid.id : null; }
+
+  // ------------------------------------------------------------------------------------------
+  // Öffentliche Steuerung
+  // ------------------------------------------------------------------------------------------
+
+  /** Startet die Sammelphase (nur wenn gerade nichts läuft). */
+  gather(raid, remainingMs, participants = [], script = null) {
+    if (this.st) return false;
+    const st = this._create(raid);
+    const remain = Math.max(0, remainingMs / 1000);
+    st.countTotal = Math.max(remain, 1);
+    st.countEnd = remain;
+    participants.forEach((p, i) => this._join(st, p, i * 0.12, true));
+    st.script = script ? [...script].sort((x, y) => x.t - y.t) : null;
+    this._start(st);
+    this.setAnnouncement(raid.id, raid.announce);
+    return true;
+  }
+
+  join(id, p) {
+    const st = this.st;
+    if (!st || st.raid.id !== id || st.boardSched) return;
+    this._join(st, p, 0, false);
+  }
+
+  /** URL der Bahnhofsdurchsage für diesen Raid (wird vorab geladen). */
+  setAnnouncement(id, url) {
+    const st = this.st;
+    if (!st || st.raid.id !== id || !url || st.announceUrl) return;
+    st.announceUrl = url;
+    this.audio.preload(url);
+  }
+
+  cancelGather(id) {
+    const st = this.st;
+    if (st && st.raid.id === id && !st.playing) st.fadeOutAt = st.t;
+  }
+
+  /** Spielt den Raid ab. Gibt { duration (s), done } zurück. */
+  play(raid) {
+    let st = this.st;
+    if (!st || st.raid.id !== raid.id || st.playing) {
+      this.stop();
+      st = this._create(raid);
+      // Kurze Vorphase (z. B. bei Test-Raids oder Raids aus der Warteschlange); mit Durchsage etwas länger
+      const pre = Math.max(TIMING.preCountdown / (this.settings.animation?.speed || 1), raid.announce ? 12 : 0);
+      st.countTotal = pre;
+      st.countEnd = pre;
+      const n = raid.participants.length;
+      const spread = Math.min(2.6, 0.07 * n);
+      raid.participants.forEach((p, i) => this._join(st, p, (i / Math.max(1, n)) * spread, false));
+      this._start(st);
+      this.setAnnouncement(raid.id, raid.announce);
+    } else {
+      this.setAnnouncement(raid.id, raid.announce);
+      // Teilnehmer ergänzen, die ggf. noch nicht im Bahnhof sind
+      const have = new Set(st.figs.map((f) => f.p.id));
+      raid.participants.forEach((p) => { if (!have.has(p.id)) this._join(st, p, 0, false); });
+      st.countEnd = Math.min(st.countEnd, st.t + 0.6);
+      st.script = null;
+    }
+    st.raid = { ...st.raid, ...raid };
+    st.playing = true;
+    st.fadeOutAt = null;
+    this._setupTrain(st);
+    st.done = new Promise((resolve) => { st.resolve = resolve; });
+    const duration = this._estimate(st) - st.t;
+    if (this.debugTime == null) {
+      clearTimeout(st.fallback);
+      st.fallback = setTimeout(() => this._finish(st), (duration + 5) * 1000);
+    }
+    return { duration, done: st.done };
+  }
+
+  stop() {
+    if (this.st) this._finish(this.st, true);
+  }
+
+  // ------------------------------------------------------------------------------------------
+  _create(raid) {
+    const vw = Math.max(320, window.innerWidth);
+    const vh = Math.max(180, window.innerHeight);
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const s = vh / H;
+    const LW = vw / s;
+    const k = s * dpr;
+    this.canvas.width = Math.round(vw * dpr);
+    this.canvas.height = Math.round(vh * dpr);
+    const a = this.settings.animation || {};
+    const layer = makeCanvas(LW * k, (H - BAND_TOP) * k);
+    const lctx = layer.getContext('2d');
+    lctx.scale(k, k);
+    lctx.translate(0, -BAND_TOP);
+    drawStationWide(lctx, LW);
+    return {
+      raid, LW, k, layer,
+      speed: a.speed || 1,
+      showNames: a.showParticipantNames !== false,
+      showLeader: a.showLeaderName !== false,
+      backdrop: a.background !== 'transparent',
+      figs: [], bubbles: [], smoke: [], smokeAcc: 0,
+      t: 0, last: 0, t0: 0,
+      playing: false, events: new Set(),
+      camX: 0, trainX: LW + 120, trainDist: 0, lastTrainWorld: null,
+      countTotal: 1, countEnd: 1,
+      fadeOutAt: null,
+      au: this.audio,
+    };
+  }
+
+  _start(st) {
+    this.st = st;
+    st.t0 = performance.now();
+    st.last = st.t0;
+    this.audio.startAmbience();
+    this.canvas.style.opacity = '1';
+    const loop = (now) => {
+      if (this.st !== st) return;
+      this._frame(st, now);
+      if (this.st === st) this._raf = requestAnimationFrame(loop);
+    };
+    this._raf = requestAnimationFrame(loop);
+  }
+
+  _join(st, p, delay, already) {
+    if (st.figs.some((f) => f.p.id === p.id)) return;
+    const scale = this._figScale(st.figs.length + 1);
+    const av = buildAvatar(p.avatar || {}, Math.max(1, PASSENGER_SCALE * st.k), { chibi: true, back: false });
+    const fromLeft = Math.random() < 0.5;
+    const tx = rnd(70, st.LW - 70);
+    const f = {
+      p, av, scale,
+      x: already ? tx : (fromLeft ? -70 : st.LW + 70),
+      y: PLATFORM_Y + 2 + rnd(-5, 7),
+      tx,
+      state: already ? 'idle' : 'enter',
+      t0: st.t + delay,
+      joinT: st.t + delay,
+      facing: fromLeft ? 1 : -1,
+      phase: Math.random() * 10,
+      walk: 0,
+      speed: rnd(150, 230),
+      nextMove: st.t + delay + rnd(0.6, 2.4),
+      joinRank: (st.joinCount = (st.joinCount || 0) + 1),
+      action: null,
+      actionT: 0,
+    };
+    st.figs.push(f);
+    st.figs.sort((f1, f2) => f1.y - f2.y);
+  }
+
+  _figScale(n) {
+    return PASSENGER_SCALE * (n > 60 ? 0.82 : n > 30 ? 0.9 : 1);
+  }
+
+  _setupTrain(st) {
+    const N = st.raid.participants.length;
+    st.N = N;
+    st.wagonCount = Math.max(N, 2);
+    st.step = WAGON.len + WAGON.gap;
+    st.trainLen = LOCO.len + WAGON.gap + st.wagonCount * st.step;
+    st.wagonOcc = new Array(st.wagonCount).fill(null);
+    st.leaderAv ||= buildAvatar(st.raid.leader?.avatar || {}, LEADER_SCALE * st.k * 1.05, { chibi: true, back: false });
+    const sp = st.speed;
+    st.T = {};
+    st.T.arr0 = st.countEnd;
+    st.T.arr1 = st.T.arr0 + TIMING.arrive / sp;
+    st.T.board0 = st.T.arr1 + TIMING.settle / sp;
+  }
+
+  /** Grobe Gesamtdauer (für die Sicherheits-Zeitüberschreitung des Servers). */
+  _estimate(st) {
+    const sp = st.speed;
+    const nv = this._visibleWagons(st);
+    const board = (st.LW * 0.6) / (TIMING.walkSpeed * sp) + Math.min(TIMING.boardSpread, nv * TIMING.boardStagger) / sp + TIMING.jump / sp;
+    const leave = st.N > nv ? st.LW / (TIMING.leaveSpeed * sp) + TIMING.leaveSpread / sp : 0;
+    const { v, panTime } = this._motion(st);
+    const passDist = STOP_X + st.trainLen + 80;
+    return st.T.board0 + Math.max(board, leave) + (TIMING.afterBoard + TIMING.departWait) / sp + panTime + passDist / v + 1;
+  }
+
+  /** Reisegeschwindigkeit und Dauer des Kameraschwenks (Beschleunigen, dann gleichmäßig). */
+  _motion(st) {
+    const sp = st.speed;
+    const panDist = st.LW + 260;
+    const passDist = STOP_X + st.trainLen + 80;
+    const v = Math.max(TIMING.cruise * sp, passDist / TIMING.maxPass);
+    const ta = TIMING.accel / sp;
+    const accelDist = (v * ta) / 2;
+    const panTime = accelDist >= panDist ? Math.sqrt((2 * panDist * ta) / v) : ta + (panDist - accelDist) / v;
+    return { v, ta, panDist, panTime, accelDist };
+  }
+
+  _visibleWagons(st) {
+    let nv = 0;
+    for (let i = 0; i < st.wagonCount; i++) {
+      const x = STOP_X + LOCO.len + WAGON.gap + i * st.step;
+      if (x + WAGON.len <= st.LW - 4) nv++;
+    }
+    return Math.min(nv, st.N);
+  }
+
+  // ------------------------------------------------------------------------------------------
+  _finish(st, aborted = false) {
+    if (this.st !== st) return;
+    this.st = null;
+    cancelAnimationFrame(this._raf);
+    clearTimeout(st.fallback);
+    this.audio.stopAll();
+    for (const f of st.figs) releaseAvatar(f.av);
+    releaseAvatar(st.leaderAv);
+    st.layer.width = 0;
+    st.layer.height = 0;
+    st.figs.length = 0;
+    st.smoke.length = 0;
+    this.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    this.canvas.width = 1;
+    this.canvas.height = 1;
+    st.resolve?.({ aborted });
+  }
+
+  _frame(st, now) {
+    if (this.debugTime != null) {
+      if (!st.debugDone) {
+        st.debugDone = true;
+        st.au = MUTE;
+        const target = this.debugTime;
+        for (let tt = 1 / 30; tt <= target && this.st === st; tt += 1 / 30) this._step(st, tt, 1 / 30);
+        clearTimeout(st.fallback);
+      }
+      if (this.st === st) this._draw(st);
+      return;
+    }
+    const t = (now - st.t0) / 1000;
+    const dt = Math.min(0.05, (now - st.last) / 1000);
+    st.last = now;
+    this._step(st, t, dt);
+    if (this.st === st) this._draw(st);
+  }
+
+  // ------------------------------------------------------------------------------------------
+  _step(st, t, dt) {
+    st.t = t;
+    const au = st.au;
+    const once = (key, fn) => { if (!st.events.has(key)) { st.events.add(key); fn(); } };
+
+    // Skript (Demo/Test): geplante Beitritte und Start der Wiedergabe
+    if (st.script) {
+      while (st.script.length && st.script[0].t <= t) {
+        const ev = st.script.shift();
+        if (ev.p) this._join(st, ev.p, 0, false);
+        if (ev.play) { this.play(ev.play); break; }
+      }
+    }
+
+    // Ende der Sammelphase ohne Wiedergabe (abgebrochen oder Server weg)
+    if (!st.playing && (st.fadeOutAt != null || t > st.countEnd + 30)) {
+      st.fadeOutAt ??= t;
+      if (t > st.fadeOutAt + 0.6) { this._finish(st, true); return; }
+    }
+
+    // Bahnhofsdurchsage: so starten, dass sie kurz vor der Einfahrt endet (sonst nur der Gong)
+    const secsLeft = st.countEnd - t;
+    if (!st.events.has('announce') && secsLeft > 0) {
+      const len = st.announceUrl ? au.announcementLength?.(st.announceUrl) : null;
+      if (len != null && secsLeft <= len + 2) once('announce', () => au.announce(st.announceUrl));
+      else if (secsLeft < 3.2) once('announce', () => au.gong());
+    }
+
+    if (st.playing) this._stepTrain(st, t, dt);
+    this._stepFigures(st, t, dt);
+    this._stepSmoke(st, t, dt);
+    st.bubbles = st.bubbles.filter((b) => t < b.t0 + b.dur && (b.fig.state === 'idle' || b.fig.state === 'run'));
+  }
+
+  _stepTrain(st, t, dt) {
+    const T = st.T;
+    const sp = st.speed;
+    const au = st.au;
+    const once = (key, fn) => { if (!st.events.has(key)) { st.events.add(key); fn(); } };
+    let throttle = 0.15;
+    let worldSpeed = 0; // Geschwindigkeit des Zuges relativ zum Gleis (für Räder & Geräusche)
+
+    if (t < T.arr0) {
+      st.trainX = st.LW + 120;
+    } else if (t < T.arr1) {
+      once('arrive', () => { au.startEngine(); au.horn(true, 1.4); });
+      const u = (t - T.arr0) / (T.arr1 - T.arr0);
+      const D = st.LW + 120 - STOP_X;
+      st.trainX = STOP_X + D * (1 - u) ** 2;
+      worldSpeed = (2 * D * (1 - u)) / (T.arr1 - T.arr0);
+      throttle = 0.25;
+      if (t > T.arr1 - 2.6 / sp) once('brake', () => au.brake(2.5 / sp));
+    } else {
+      once('hiss', () => au.hiss());
+      st.trainX = STOP_X;
+    }
+
+    if (t >= T.board0 && !st.boardSched) this._scheduleBoarding(st, t);
+
+    if (st.boardSched) {
+      if (t > T.board1) once('whistle', () => au.whistle());
+      if (t > T.pan0 - 1.6) once('hissGo', () => au.hiss(0.1));
+      if (t > T.pan0 - 0.6) once('hornGo', () => au.horn(false, 1.1));
+      if (t >= T.pan0 && t < T.pan1) {
+        const m = st.mot;
+        const tt = t - T.pan0;
+        const d = tt < m.ta ? (m.v * tt * tt) / (2 * m.ta) : m.accelDist + m.v * (tt - m.ta);
+        st.camX = -Math.min(m.panDist, d);
+        worldSpeed = tt < m.ta ? (m.v * tt) / m.ta : m.v;
+        throttle = tt < m.ta ? 0.55 + 0.4 * (tt / m.ta) : 0.7;
+      } else if (t >= T.pan1) {
+        st.camX = -st.panDist;
+        st.trainX = STOP_X - st.passV * (t - T.pan1);
+        worldSpeed = st.passV;
+        throttle = 0.7;
+        if (st.trainX + st.trainLen < -60 && st.endAt == null) st.endAt = t;
+      }
+    }
+    if (st.endAt != null && t > st.endAt + 0.5) { this._finish(st); return; }
+
+    st.worldSpeed = worldSpeed;
+    st.trainDist += worldSpeed * dt;
+    au.setEngine(1, throttle, worldSpeed);
+    au.rails(worldSpeed * dt, worldSpeed);
+  }
+
+  _scheduleBoarding(st, t) {
+    const sp = st.speed;
+    st.boardSched = true;
+    const figs = st.figs;
+    // Zufällige Reihenfolge – jedes Mal neu
+    const order = [...figs];
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [order[i], order[j]] = [order[j], order[i]];
+    }
+    const nv = this._visibleWagons(st);
+    const boarders = order.slice(0, nv).sort((f1, f2) => f1.x - f2.x);
+    const others = order.slice(nv);
+    const wagonCenter = (i) => STOP_X + LOCO.len + WAGON.gap + i * st.step + WAGON.len / 2;
+    let end = t;
+    const rank = boarders.map((f, i) => i).sort(() => Math.random() - 0.5);
+    boarders.forEach((f, i) => {
+      f.wagon = i;
+      f.tx = wagonCenter(i);
+      f.state = 'toWagon';
+      f.t0 = t + rank[i] * Math.min(TIMING.boardStagger, TIMING.boardSpread / Math.max(1, nv)) / sp;
+      f.speed = TIMING.walkSpeed * sp * rnd(0.9, 1.15);
+      f.x0 = f.x;
+      f.jump0 = f.t0 + Math.abs(f.tx - f.x) / f.speed;
+      f.jump1 = f.jump0 + TIMING.jump / sp;
+      end = Math.max(end, f.jump1);
+    });
+    others.forEach((f, j) => {
+      f.wagon = nv + j;
+      st.wagonOcc[f.wagon] = { fig: f, seatedAt: -1 };
+      f.state = 'leave';
+      f.t0 = t + (0.4 + j * Math.min(0.35, TIMING.leaveSpread / Math.max(1, others.length))) / sp;
+      f.speed = rnd(0.9, 1.2) * TIMING.leaveSpeed * sp;
+      f.x0 = f.x;
+      f.leaveEnd = f.t0 + (st.LW + 90 - f.x) / f.speed;
+      end = Math.max(end, f.leaveEnd);
+    });
+    if (!figs.length) end = t + 3.5 / sp; // niemand da: kurzer ratloser Moment
+    const T = st.T;
+    T.board1 = end + TIMING.afterBoard / sp;
+    T.pan0 = T.board1 + TIMING.departWait / sp;
+    st.mot = this._motion(st);
+    T.pan1 = T.pan0 + st.mot.panTime;
+    st.panDist = st.mot.panDist;
+    st.passV = st.mot.v;
+  }
+
+  _stepFigures(st, t, dt) {
+    const T = st.T || {};
+    const trainComing = st.playing && t > T.arr0 - 0.3;
+    const sp = st.speed;
+    for (const f of st.figs) {
+      if (f.state === 'gone' || f.state === 'seated') continue;
+      if (t < f.t0 && (f.state === 'enter' || f.state === 'toWagon' || f.state === 'leave')) { f.moving = false; continue; }
+      switch (f.state) {
+        case 'enter':
+        case 'run': {
+          const d = f.tx - f.x;
+          const stepLen = f.speed * dt;
+          f.facing = d >= 0 ? 1 : -1;
+          f.moving = true;
+          if (Math.abs(d) <= stepLen) {
+            f.x = f.tx;
+            f.state = 'idle';
+            f.moving = false;
+            f.nextMove = t + rnd(0.5, 2.2);
+          } else {
+            f.x += Math.sign(d) * stepLen;
+            f.walk += stepLen * 0.16;
+          }
+          break;
+        }
+        case 'idle':
+          f.moving = false;
+          if (trainComing) {
+            f.facing = 1;
+            if (!f.action && Math.random() < dt * 0.8) { f.action = Math.random() < 0.5 ? 'wave' : 'hop'; f.actionT = t; f.actionDur = f.action === 'wave' ? 1.3 : 0.5; }
+          } else if (t > f.nextMove && !f.action) {
+            const r = Math.random();
+            if (r < 0.55) {
+              // herumrennen
+              f.tx = Math.min(st.LW - 60, Math.max(60, f.x + rnd(-420, 420)));
+              f.state = 'run';
+              f.speed = rnd(120, 210);
+            } else {
+              f.action = r < 0.7 ? 'hop' : r < 0.85 ? 'wave' : 'chat';
+              f.actionT = t;
+              f.actionDur = f.action === 'hop' ? 0.5 : f.action === 'wave' ? 1.3 : 1.6;
+              if (f.action === 'chat' && st.bubbles.length < Math.max(2, st.figs.length / 6)) {
+                st.bubbles.push({ fig: f, text: BUBBLES[Math.floor(Math.random() * BUBBLES.length)], t0: t, dur: 1.6 });
+              }
+              f.nextMove = t + f.actionDur + rnd(0.4, 1.8);
+            }
+          }
+          if (f.action && t > f.actionT + f.actionDur) f.action = null;
+          break;
+        case 'toWagon':
+          f.action = null;
+          if (t < f.jump0) {
+            const d = f.tx - f.x;
+            const stepLen = f.speed * dt;
+            f.facing = d >= 0 ? 1 : -1;
+            f.moving = Math.abs(d) > 0.5;
+            if (Math.abs(d) <= stepLen) f.x = f.tx; else { f.x += Math.sign(d) * stepLen; f.walk += stepLen * 0.16; }
+          } else {
+            f.x = f.tx;
+            f.state = 'jump';
+            st.au.pop();
+          }
+          break;
+        case 'jump':
+          if (t >= f.jump1) {
+            f.state = 'seated';
+            st.wagonOcc[f.wagon] = { fig: f, seatedAt: t };
+          }
+          break;
+        case 'leave':
+          f.facing = 1;
+          f.moving = true;
+          f.x += f.speed * dt;
+          f.walk += f.speed * dt * 0.16;
+          if (f.x > st.LW + 80) f.state = 'gone';
+          break;
+        default:
+      }
+      if (f.moving && Math.sin(f.walk) > 0.96) st.au.step();
+    }
+    void sp;
+  }
+
+  _stepSmoke(st, t, dt) {
+    if (st.playing && st.trainX < st.LW + 40 && st.trainX + LOCO.len > -60 && st.endAt == null) {
+      const moving = (st.worldSpeed || 0) > 5;
+      const rate = moving ? 14 : 5;
+      st.smokeAcc += rate * dt;
+      while (st.smokeAcc > 1 && st.smoke.length < 70) {
+        st.smokeAcc -= 1;
+        st.smoke.push({ x: st.trainX + LOCO.stack + rnd(-4, 4), y: LOCO.top - 20, vx: rnd(10, 30), vy: rnd(-70, -45), r: 6, gr: rnd(18, 28), life: 0, max: rnd(1.1, 1.7), c: moving ? 150 : 175 });
+      }
+    }
+    // Während des Kameraschwenks driftet der Rauch mit der Landschaft nach rechts
+    const drift = st.T && st.boardSched && st.t >= st.T.pan0 && st.t < st.T.pan1 ? st.worldSpeed : 0;
+    for (const s of st.smoke) {
+      s.life += dt;
+      s.x += (s.vx + drift) * dt;
+      s.y += s.vy * dt;
+      s.r += s.gr * dt;
+    }
+    st.smoke = st.smoke.filter((s) => s.life < s.max);
+  }
+
+  // ------------------------------------------------------------------------------------------
+  _draw(st) {
+    const ctx = this.ctx;
+    const { LW, k, t } = st;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    ctx.setTransform(k, 0, 0, k, 0, 0);
+    let alpha = clamp01(t / 0.5);
+    if (st.fadeOutAt != null) alpha = Math.min(alpha, 1 - clamp01((t - st.fadeOutAt) / 0.6));
+    if (st.endAt != null) alpha = Math.min(alpha, 1 - clamp01((t - st.endAt) / 0.5));
+    ctx.globalAlpha = easeInOut(alpha);
+    const slide = (1 - ctx.globalAlpha) * 40;
+    ctx.translate(0, slide);
+
+    if (st.backdrop) {
+      const g = ctx.createLinearGradient(0, BAND_TOP + 60, 0, H);
+      g.addColorStop(0, 'rgba(255,236,190,0)');
+      g.addColorStop(0.5, 'rgba(255,236,190,0.35)');
+      g.addColorStop(1, 'rgba(160,210,150,0.55)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, BAND_TOP + 60, LW, H - BAND_TOP - 60);
+    }
+
+    const camX = st.camX;
+    // Landschaft hinter dem Bahnhof (Weltkoordinaten < 0)
+    if (camX < 0) {
+      for (let i = 0; i < 14; i++) {
+        const wx = -200 - i * 360;
+        const sx = wx - camX;
+        if (sx > -150 && sx < LW + 150) drawTrackside(ctx, sx, TRACKSIDE[i % TRACKSIDE.length], 87 + i);
+      }
+    }
+    // Bahnhof
+    if (-camX < LW) ctx.drawImage(st.layer, -camX, BAND_TOP, LW, H - BAND_TOP);
+
+    drawTrack(ctx, LW, -camX);
+
+    // Figuren auf dem Bahnsteig (hinter dem Zug)
+    const tags = [];
+    for (const f of st.figs) {
+      if (f.state === 'gone' || f.state === 'seated' || f.state === 'jump') continue;
+      if (t < f.t0 && f.state === 'enter') continue;
+      this._drawStationFig(ctx, st, f, tags);
+    }
+
+    // Countdown-Uhr und Aufruf
+    const clockX = -camX;
+    if (clockX < LW) {
+      ctx.save();
+      ctx.translate(clockX, 0);
+      const left = Math.max(0, st.countEnd - t);
+      drawClock(ctx, LW, left / st.countTotal, Math.ceil(left - 0.001), t);
+      if (!st.playing || t < (st.T?.arr0 ?? 0)) this._drawCallout(ctx, st);
+      ctx.restore();
+    }
+
+    // Zug
+    if (st.playing) this._drawTrain(ctx, st, tags);
+
+    this._drawSmoke(ctx, st);
+    this._drawBubbles(ctx, st);
+    this._drawTags(ctx, st, tags);
+    ctx.globalAlpha = 1;
+  }
+
+  _drawCallout(ctx, st) {
+    const name = st.raid.leader?.name || 'Raid';
+    const n = st.figs.length;
+    const x = st.LW * 0.5;
+    const y = BAND_TOP + 120;
+    outlinedText(ctx, `${name} raidet!`, x, y, { size: 30, color: '#ffd34d', lw: 7, weight: 900 });
+    outlinedText(ctx, 'Schreib in den Chat, um mitzufahren!', x, y + 30, { size: 20, color: '#ffffff', lw: 5, weight: 800 });
+    outlinedText(ctx, `${n} ${n === 1 ? 'Fahrgast' : 'Fahrgäste'} am Bahnsteig`, x, y + 56, { size: 17, color: '#bff0c8', lw: 4, weight: 800 });
+  }
+
+  _figPose(st, f) {
+    const t = st.t;
+    const pose = { x: f.x - st.camX, y: f.y, scale: f.scale, facing: f.facing, waveT: t + f.phase, bob: Math.sin(t * 2.4 + f.phase) * 0.8 };
+    if (f.moving) {
+      pose.walk = f.walk;
+      pose.bob = -Math.abs(Math.sin(f.walk)) * 3;
+    }
+    if (f.state === 'enter' || f.state === 'run' || f.state === 'leave' || f.state === 'toWagon') return pose;
+    if (f.action === 'wave') pose.wave = clamp01(Math.min((t - f.actionT) * 4, (f.actionDur - (t - f.actionT)) * 4));
+    if (f.action === 'hop') {
+      const u = clamp01((t - f.actionT) / f.actionDur);
+      pose.y -= Math.sin(u * Math.PI) * 18;
+      pose.bothUp = st.playing;
+    }
+    return pose;
+  }
+
+  _drawStationFig(ctx, st, f, tags) {
+    const pose = this._figPose(st, f);
+    ctx.fillStyle = 'rgba(60,40,30,0.2)';
+    ctx.beginPath(); ctx.ellipse(pose.x, f.y + 1, 15 * f.scale, 4 * f.scale, 0, 0, Math.PI * 2); ctx.fill();
+    drawFigure(ctx, f.av, pose);
+    // Bei großen Raids nur die zuletzt eingetroffenen Fahrgäste beschriften (sonst unlesbar)
+    const many = st.figs.length > 30;
+    const recent = !many || (st.t - f.joinT < 4 && f.joinRank >= st.joinCount - 6);
+    const showName = st.showNames && (st.boardSched ? !many || f.state === 'toWagon' : recent);
+    if (showName) tags.push({ name: f.p.name, color: f.p.color, x: pose.x, y: pose.y + (f.av.m.top - 12) * f.scale, movable: true });
+  }
+
+  _drawTrain(ctx, st, tags) {
+    const t = st.t;
+    const x0 = st.trainX;
+    const rot = st.trainDist / 13;
+    const wx = (i) => x0 + LOCO.len + WAGON.gap + i * st.step;
+    for (let i = 0; i < st.wagonCount; i++) {
+      const x = wx(i);
+      if (x > st.LW + 20) break;
+      if (x + WAGON.len < -20) continue;
+      const occ = st.wagonOcc[i];
+      let occupant = null;
+      if (occ) {
+        const f = occ.fig;
+        const settle = occ.seatedAt >= 0 ? clamp01((t - occ.seatedAt) / 0.25) : 1;
+        occupant = { av: f.av, wave: (i + Math.floor(t / 2.5)) % 4 === 0 ? 1 : 0, sink: (1 - settle) * -8 };
+        if (st.showNames) tags.push({ name: f.p.name, color: f.p.color, x: x + WAGON.len / 2, y: WAGON.rim - 8 + (f.av.m.top - f.av.m.shoulderY) * PASSENGER_SCALE - 12 });
+      }
+      // springende Figur: zwischen Rückwand und Seitenwand des Waggons zeichnen
+      const jumper = st.figs.find((f) => f.state === 'jump' && f.wagon === i);
+      drawWagon(ctx, x, { rot, occupant, t, idx: i, showName: false, jumper: jumper ? (c) => this._drawJumper(c, st, jumper, tags) : null });
+    }
+    if (x0 < st.LW + 40 && x0 + LOCO.len > -60) {
+      const n = st.N;
+      drawLoco(ctx, x0, {
+        t, rot: st.trainDist / 15, leaderAv: st.leaderAv,
+        leaderName: st.showLeader ? st.raid.leader?.name : null,
+        subtitle: n === 0 ? 'ist eingefahren!' : `raidet mit ${n} ${n === 1 ? 'Fahrgast' : 'Fahrgästen'}!`,
+      });
+      if (n === 0 && st.boardSched && t < st.T.board1) {
+        this._bubble(ctx, x0 + 150, LOCO.top - 120, 'Hallo …? 👀', 1);
+      }
+    }
+  }
+
+  _drawJumper(ctx, st, f, tags) {
+    const t = st.t;
+    const u = clamp01((t - f.jump0) / (f.jump1 - f.jump0));
+    const y0 = PLATFORM_Y + 2;
+    const y1 = WAGON.rim - 8 - f.av.m.shoulderY * PASSENGER_SCALE;
+    const y = lerp(y0, y1, u) - Math.sin(u * Math.PI) * 70;
+    const x = f.tx - st.camX;
+    drawFigure(ctx, f.av, { x, y, scale: lerp(f.scale, PASSENGER_SCALE, u), facing: f.facing, bothUp: true, waveT: t });
+    if (st.showNames) tags.push({ name: f.p.name, color: f.p.color, x, y: y + (f.av.m.top - 12) * PASSENGER_SCALE });
+  }
+
+  _drawTags(ctx, st, tags) {
+    // Namen: bei Überlappung nach oben ausweichen
+    ctx.font = `900 22px ${UI_FONT}`;
+    const placed = [];
+    // Aufruftext in der Sammelphase freihalten
+    if (st.camX > -st.LW && (!st.playing || st.t < (st.T?.arr0 ?? 0))) {
+      for (const y of [BAND_TOP + 120, BAND_TOP + 150, BAND_TOP + 176]) placed.push({ x: st.LW * 0.5 - st.camX, y, w: 470 });
+    }
+    // Bereich des Raidleader-Banners freihalten
+    if (st.playing && st.showLeader && st.trainX < st.LW && st.trainX > -LOCO.len) {
+      const lx = st.trainX + 260;
+      for (const y of [LOCO.top - 92, LOCO.top - 67, LOCO.top - 42]) placed.push({ x: lx, y, w: 560 });
+    }
+    tags.sort((a, b) => b.y - a.y);
+    for (const tg of tags) {
+      const w = ctx.measureText(tg.name).width + 8;
+      for (let i = 0; i < 4; i++) {
+        const hit = placed.find((p) => Math.abs(p.x - tg.x) < (p.w + w) / 2 && Math.abs(p.y - tg.y) < 24);
+        if (!hit) break;
+        tg.y = hit.y - 25;
+      }
+      placed.push({ x: tg.x, y: tg.y, w });
+      nameTag(ctx, tg.name, tg.x, tg.y, tg.color);
+    }
+  }
+
+  _bubble(ctx, x, y, text, alpha) {
+    ctx.save();
+    ctx.globalAlpha *= alpha;
+    ctx.font = `800 18px ${THAI_FONT}`;
+    const w = ctx.measureText(text).width + 22;
+    const h = 32;
+    ctx.beginPath(); rr(ctx, x - w / 2, y - h, w, h, 14); fs(ctx, '#ffffff', 2.6);
+    ctx.beginPath(); ctx.moveTo(x - 6, y - 1); ctx.lineTo(x - 2, y + 9); ctx.lineTo(x + 6, y - 1); ctx.closePath(); fs(ctx, '#ffffff', 0);
+    ctx.beginPath(); ctx.moveTo(x - 6, y); ctx.lineTo(x - 2, y + 9); ctx.lineTo(x + 6, y); ctx.strokeStyle = OUTLINE; ctx.lineWidth = 2.6; ctx.stroke();
+    ctx.fillStyle = OUTLINE;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x, y - h / 2 + 1);
+    ctx.textBaseline = 'alphabetic';
+    ctx.restore();
+  }
+
+  _drawBubbles(ctx, st) {
+    for (const b of st.bubbles) {
+      const f = b.fig;
+      const age = st.t - b.t0;
+      const a = clamp01(Math.min(age * 6, (b.dur - age) * 6));
+      this._bubble(ctx, f.x - st.camX + 26 * f.scale, f.y + (f.av.m.top - 40) * f.scale, b.text, a);
+    }
+  }
+
+  _drawSmoke(ctx, st) {
+    for (const s of st.smoke) {
+      const a = (1 - s.life / s.max) * 0.75;
+      if (a <= 0.02) continue;
+      const c = Math.round(s.c);
+      ctx.fillStyle = `rgba(${c},${c},${c + 6},${a})`;
+      ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = `rgba(80,70,90,${a * 0.45})`;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+  }
+}

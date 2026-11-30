@@ -1,0 +1,7 @@
+# Laufzeitdaten – enthalten u. a. die Twitch-Tokens, niemals einchecken
+data/
+dist/
+build/
+node_modules/
+*.tmp
+*.part

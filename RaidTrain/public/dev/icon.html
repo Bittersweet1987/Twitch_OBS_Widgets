@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="de">
+<head><meta charset="utf-8"><title>Raid Train – Icon</title></head>
+<body style="background:#333">
+<pre id="out"></pre>
+<script type="module">
+// Rendert das App-Symbol in mehreren Größen und schreibt die PNG-Daten als Text in die Seite
+// (tools/make-icon.mjs liest sie per Headless-Browser aus und baut daraus app.ico).
+import { buildAvatar, drawFigure } from '../overlay/avatar-render.js';
+import { normalizeSpec } from '../shared/avatar-catalog.js';
+
+const spec = normalizeSpec({
+  body: 'regular', skin: 2, hair: 'short', hairColor: '#4b3026', headwear: 'driverCap', headwearColor: '#24426e',
+  eyes: 'big', mouth: 'grin', cheeks: true, top: 'shirt', topColor: '#fafaf6', scarf: '#e23c3c',
+});
+const out = [];
+for (const size of [256, 64, 48, 32, 16]) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const ctx = c.getContext('2d');
+  const s = size / 256;
+  ctx.scale(s, s);
+  // roter Kreis mit cremefarbenem Ring (Lackierung des Zuges)
+  ctx.beginPath(); ctx.arc(128, 128, 122, 0, Math.PI * 2); ctx.fillStyle = '#2b2230'; ctx.fill();
+  ctx.beginPath(); ctx.arc(128, 128, 114, 0, Math.PI * 2); ctx.fillStyle = '#f3e6c4'; ctx.fill();
+  ctx.beginPath(); ctx.arc(128, 128, 100, 0, Math.PI * 2); ctx.fillStyle = '#c8352e'; ctx.fill();
+  ctx.save();
+  ctx.beginPath(); ctx.arc(128, 128, 100, 0, Math.PI * 2); ctx.clip();
+  ctx.fillStyle = '#f2b33d'; ctx.fillRect(0, 188, 256, 10);
+  const av = buildAvatar(spec, 4, { chibi: true, back: false });
+  drawFigure(ctx, av, { x: 128, y: 238, scale: 1.3, noLegs: true });
+  ctx.restore();
+  out.push(`${size}:${c.toDataURL('image/png')}`);
+}
+document.getElementById('out').textContent = out.join('\n');
+</script>
+</body>
+</html>

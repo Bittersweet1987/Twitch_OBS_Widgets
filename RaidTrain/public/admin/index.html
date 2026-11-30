@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Raid Train – Einstellungen</title>
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <span class="logo">🚂</span>
+    <div>
+      <h1>Raid Train</h1>
+      <p>Thailand-Raid-Express für OBS</p>
+    </div>
+  </div>
+  <div class="pills">
+    <span class="pill update hidden" id="pill-update">Update verfügbar</span>
+    <span class="pill" id="pill-twitch">Twitch: –</span>
+    <span class="pill" id="pill-eventsub">EventSub: –</span>
+    <span class="pill" id="pill-obs">OBS: –</span>
+  </div>
+</header>
+
+<main class="grid">
+  <!-- Twitch -->
+  <section class="card" id="card-twitch">
+    <h2>Twitch-Verbindung</h2>
+    <div id="twitch-status" class="status-box">Lade …</div>
+    <div class="row">
+      <button class="btn twitch big-left" id="btn-connect"><span class="tw-logo">▶</span> Mit Twitch anmelden</button>
+      <button class="btn ghost" id="btn-reconnect">EventSub neu verbinden</button>
+      <button class="btn danger" id="btn-disconnect">Abmelden</button>
+    </div>
+    <div id="device-box" class="device hidden">
+      <p>Twitch wurde in deinem Browser geöffnet. Dort einfach auf <b>„Autorisieren“</b> klicken.</p>
+      <p class="muted small">Falls nach einem Code gefragt wird:</p>
+      <div class="code" id="device-code">––––––––</div>
+      <p class="muted small"><a id="device-link" href="https://www.twitch.tv/activate" target="_blank" rel="noopener">twitch.tv/activate erneut öffnen</a> · <a href="#" id="btn-cancel">abbrechen</a></p>
+    </div>
+    <p class="muted small" id="twitch-hint">Ein Klick genügt: Twitch öffnet sich, du klickst auf <b>„Autorisieren“</b> – fertig. Dein Passwort gibst du nur bei Twitch ein, Raid Train sieht es nie. Benötigt wird nur die Berechtigung, deinen Chat zu lesen. Die Anmeldung erneuert sich automatisch.</p>
+    <details class="help">
+      <summary>Erweitert: eigene Twitch-Anwendung verwenden</summary>
+      <p>Normalerweise nicht nötig. Eigene Anwendung auf dev.twitch.tv mit Client-Typ <b>„Öffentlich“</b> anlegen und die Client-ID hier eintragen.</p>
+      <label class="field"><span>Eigene Client-ID (leer = Standard von Raid Train)</span>
+        <input id="clientId" type="text" autocomplete="off" spellcheck="false" placeholder="Standard"></label>
+    </details>
+  </section>
+
+  <!-- Erfassung -->
+  <section class="card">
+    <h2>Teilnehmererfassung</h2>
+    <p class="muted">Nach einem eingehenden Raid zählt Raid Train jeden Nutzer, der in diesem Zeitraum mindestens einmal in deinen Chat schreibt. Jeder zählt nur einmal.</p>
+    <label class="field">
+      <span>Erfassungszeitraum</span>
+      <div class="row">
+        <select id="windowPreset">
+          <option value="10">10 Sekunden</option>
+          <option value="15">15 Sekunden</option>
+          <option value="20">20 Sekunden</option>
+          <option value="30">30 Sekunden (Standard)</option>
+          <option value="45">45 Sekunden</option>
+          <option value="60">60 Sekunden</option>
+          <option value="90">90 Sekunden</option>
+          <option value="120">120 Sekunden</option>
+          <option value="custom">Eigener Wert …</option>
+        </select>
+        <input id="windowSeconds" type="number" min="5" max="300" step="1" class="small hidden">
+      </div>
+    </label>
+    <label class="check"><input type="checkbox" id="ignoreBroadcaster"> Eigene Nachrichten nicht mitzählen</label>
+    <label class="check"><input type="checkbox" id="ignoreKnownBots"> Bekannte Bots ignorieren (Nightbot, StreamElements, …)</label>
+    <label class="field">
+      <span>Weitere ignorierte Nutzer (einer pro Zeile)</span>
+      <textarea id="ignoredUsers" rows="3" spellcheck="false"></textarea>
+    </label>
+    <h3>Laufende Erfassungen</h3>
+    <div id="captures" class="list empty">Keine laufende Erfassung.</div>
+  </section>
+
+  <!-- Animation -->
+  <section class="card">
+    <h2>Animation</h2>
+    <label class="check"><input type="checkbox" id="enabled"> Animation bei eingehenden Raids abspielen</label>
+    <label class="field">
+      <span>Geschwindigkeit <b id="speedLabel">1.0×</b></span>
+      <input id="speed" type="range" min="0.4" max="1.5" step="0.05">
+      <small class="muted">Kleiner = gemächlicher, größer = schneller. Die Dauer passt sich zusätzlich der Teilnehmerzahl an.</small>
+    </label>
+    <label class="field">
+      <span>Mindestgröße laut Twitch (Zuschauer), ab der animiert wird</span>
+      <input id="minViewers" type="number" min="0" max="100000" class="small">
+    </label>
+    <label class="check"><input type="checkbox" id="showLeaderName"> Namen des Raidleaders anzeigen</label>
+    <label class="check"><input type="checkbox" id="showParticipantNames"> Namen der Teilnehmer anzeigen</label>
+    <label class="field">
+      <span>Hintergrund</span>
+      <select id="background">
+        <option value="transparent">Transparent (nur Bahnhof und Zug)</option>
+        <option value="scene">Sanfter Farbverlauf hinter dem Band</option>
+      </select>
+    </label>
+    <div class="row two">
+      <label class="field"><span>Bahnhofsname (Thai)</span><input id="stationNameTh" type="text" maxlength="24"></label>
+      <label class="field"><span>Bahnhofsname (Englisch)</span><input id="stationNameEn" type="text" maxlength="24"></label>
+    </div>
+    <h3>Ton</h3>
+    <label class="check"><input type="checkbox" id="audioEnabled"> Soundeffekte (Diesellok, Horn, Schienen, Bremsen …)</label>
+    <label class="check"><input type="checkbox" id="announcement"> Bahnhofsdurchsage vor der Einfahrt („Achtung an Gleis 1 …“)</label>
+    <label class="field"><span>Text der Durchsage (<code>{leader}</code> = Name des Raidleaders)</span>
+      <textarea id="announcementText" rows="2" maxlength="300"></textarea></label>
+    <div class="row"><button class="btn ghost" id="btn-announce-test">▶ Durchsage anhören</button><span class="muted small" id="announce-status"></span></div>
+    <label class="field">
+      <span>Lautstärke <b id="volumeLabel">60 %</b></span>
+      <input id="volume" type="range" min="0" max="1" step="0.05">
+    </label>
+    <p class="saved" id="saved">✓ Gespeichert</p>
+  </section>
+
+  <!-- OBS -->
+  <section class="card" id="card-obs">
+    <h2>OBS einrichten</h2>
+    <p class="muted">Raid Train legt die Browser-Quelle direkt in OBS an. Dafür in OBS unter <b>Werkzeuge → WebSocket-Servereinstellungen</b> den WebSocket-Server aktivieren.</p>
+    <div class="row two">
+      <label class="field"><span>Host</span><input id="obsHost" type="text" spellcheck="false"></label>
+      <label class="field"><span>Port</span><input id="obsPort" type="number" min="1" max="65535"></label>
+    </div>
+    <label class="field"><span>Passwort (aus den WebSocket-Servereinstellungen)</span>
+      <input id="obsPassword" type="password" autocomplete="new-password" placeholder="kein Passwort"></label>
+    <div class="row">
+      <button class="btn ghost" id="btn-obs-test">Verbindung testen</button>
+      <span id="obs-test-status" class="muted"></span>
+    </div>
+    <div id="obs-setup" class="obs-setup">
+      <label class="radio"><input type="radio" name="obsMode" value="new"> Neue Szene anlegen</label>
+      <div class="indent" id="obs-new">
+        <label class="field"><span>Name der neuen Szene</span><input id="obsSceneName" type="text" maxlength="80"></label>
+        <div class="field"><span>Zusätzlich in diese Szenen einbetten (empfohlen: deine Live-Szenen)</span>
+          <div id="obsEmbed" class="checklist muted">Erst „Verbindung testen“, dann erscheinen hier deine Szenen.</div></div>
+      </div>
+      <label class="radio"><input type="radio" name="obsMode" value="existing"> In eine bestehende Szene einfügen</label>
+      <div class="indent" id="obs-existing">
+        <label class="field"><span>Szene</span><select id="obsExisting"><option value="">– erst Verbindung testen –</option></select></label>
+      </div>
+      <label class="field"><span>Name der Browser-Quelle</span><input id="obsSourceName" type="text" maxlength="80"></label>
+      <button class="btn primary" id="btn-obs-setup">In OBS anlegen</button>
+      <div id="obs-result" class="status-box hidden"></div>
+    </div>
+    <details class="help">
+      <summary>Manuell einrichten</summary>
+      <p>Browser-Quelle mit dieser Adresse anlegen (Breite/Höhe = deine OBS-Auflösung, z. B. 1920×1080):</p>
+      <div class="copy">
+        <input id="obsUrl" type="text" readonly>
+        <button class="btn ghost" id="btn-copy">Kopieren</button>
+      </div>
+      <ul class="tips">
+        <li>„Audio über OBS steuern“ aktivieren, um die Lautstärke im Mixer zu regeln.</li>
+        <li>„Quelle herunterfahren, wenn nicht sichtbar“ ausgeschaltet lassen.</li>
+        <li>Quelle ganz oben platzieren und dauerhaft eingeblendet lassen – im Leerlauf ist sie unsichtbar.</li>
+      </ul>
+    </details>
+    <div id="overlay-status" class="status-box">–</div>
+  </section>
+
+  <!-- Update -->
+  <section class="card" id="card-update">
+    <h2>Version &amp; Updates</h2>
+    <p>Installiert: <b id="appVersion">–</b> <span class="muted" id="appDate"></span></p>
+    <div id="update-status" class="status-box">Noch nicht geprüft.</div>
+    <div class="bar hidden" id="update-bar"><i style="width:0%"></i></div>
+    <div class="row">
+      <button class="btn ghost" id="btn-update-check">Nach Updates suchen</button>
+      <button class="btn primary hidden" id="btn-update-install">Update installieren</button>
+      <a class="hidden" id="update-link" href="#" target="_blank" rel="noopener">Was ist neu?</a>
+    </div>
+    <p class="muted small">Updates kommen von GitHub. Einstellungen, Twitch- und OBS-Verbindung bleiben erhalten.</p>
+  </section>
+
+  <!-- Test -->
+  <section class="card wide">
+    <h2>Test-Raid</h2>
+    <p class="muted">Spielt die echte Animation ohne Twitch ab, auch für große Raids.</p>
+    <div class="row wrap">
+      <span class="lbl">Teilnehmer:</span>
+      <div class="seg" id="countSeg">
+        <button data-n="0">0</button><button data-n="1">1</button><button data-n="5">5</button>
+        <button data-n="10" class="on">10</button><button data-n="25">25</button><button data-n="50">50</button><button data-n="100">100</button>
+      </div>
+      <input id="testCount" type="number" min="0" max="500" value="10" class="small">
+      <label class="field inline"><span>Raidleader</span><input id="testLeader" type="text" value="Testraider" maxlength="25" class="medium"></label>
+    </div>
+    <div class="row wrap">
+      <label class="radio"><input type="radio" name="mode" value="capture" checked> Mit Erfassungsphase (Chatter laufen live in den Bahnhof)</label>
+      <label class="radio"><input type="radio" name="mode" value="direct"> Direkt (kurze Vorphase)</label>
+      <label class="field inline"><span>Erfassung (s)</span><input id="testWindow" type="number" min="3" max="300" value="15" class="small"></label>
+      <button class="btn primary big" id="btn-test">🚂 Test-Raid starten</button>
+    </div>
+    <div class="preview-wrap">
+      <div class="preview-head">
+        <h3>Vorschau</h3>
+        <label class="check"><input type="checkbox" id="previewOn" checked> Vorschau anzeigen (ohne Ton)</label>
+      </div>
+      <div class="preview" id="preview"><iframe id="previewFrame" title="Overlay-Vorschau"></iframe></div>
+    </div>
+  </section>
+
+  <!-- Warteschlange -->
+  <section class="card">
+    <h2>Warteschlange</h2>
+    <div id="queue" class="list empty">Leer.</div>
+    <div class="row">
+      <button class="btn ghost" id="btn-skip">Aktuelle Animation überspringen</button>
+      <button class="btn danger" id="btn-clear">Warteschlange leeren</button>
+    </div>
+    <h3>Letzte Raids</h3>
+    <div id="history" class="list empty">Noch keine.</div>
+  </section>
+
+  <!-- Protokoll -->
+  <section class="card">
+    <h2>Protokoll</h2>
+    <div id="log" class="log"></div>
+  </section>
+</main>
+<div id="toast" class="toast hidden"></div>
+<script type="module" src="admin.js"></script>
+</body>
+</html>
