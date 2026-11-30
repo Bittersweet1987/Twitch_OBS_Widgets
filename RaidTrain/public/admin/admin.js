@@ -122,7 +122,21 @@ function readForm() {
   };
 }
 
+// Dauer eines Raids beim gewählten Tempo (gleiche Berechnung wie im Overlay)
+let estimateRide = null;
+import('/overlay/band.js').then((m) => { estimateRide = m.estimateRide; updateLabels(); }).catch(() => {});
+const fmtDur = (sec) => { const s = Math.round(sec); return s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} min` : `${s} s`; };
+function updateSpeedInfo() {
+  const el = $('speedInfo');
+  if (!estimateRide || !el) return;
+  const sp = Number($('speed').value) || 1;
+  const win = $('windowPreset').value === 'custom' ? Number($('windowSeconds').value) : Number($('windowPreset').value);
+  const parts = [10, 25, 100].map((n) => `<b>${fmtDur(estimateRide({ n, speed: sp }))}</b> bei ${n}`);
+  el.innerHTML = `Zugfahrt nach dem Countdown: ${parts.join(' · ')} Fahrgästen <span class="muted">(dazu ${win || 30} s Erfassungszeit)</span>`;
+}
+
 function updateLabels() {
+  updateSpeedInfo();
   $('speedLabel').textContent = `${Number($('speed').value).toFixed(2)}×`;
   $('volumeLabel').textContent = `${Math.round(Number($('volume').value) * 100)} %`;
   $('windowSeconds').classList.toggle('hidden', $('windowPreset').value !== 'custom');

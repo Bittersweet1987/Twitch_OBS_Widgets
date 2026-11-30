@@ -21,18 +21,49 @@ const BUBBLES = ['Hallo!', 'Hype!', 'Choo choo!', 'Yay!', '♥', 'Zug!', 'Los ge
 const TRACKSIDE = ['palm', 'km', 'banana', 'signal', 'palm', 'km', 'palm', 'banana'];
 const MUTE = new Proxy({}, { get: () => () => {} });
 
+const STEP = WAGON.len + WAGON.gap;
+
+/** Reisegeschwindigkeit und Dauer des Kameraschwenks (Beschleunigen, dann gleichmäßig). */
+export function trainMotion({ n, width, speed }) {
+  const trainLen = LOCO.len + WAGON.gap + Math.max(n, 2) * STEP;
+  const panDist = width + 260;
+  const passDist = STOP_X + trainLen + 80;
+  const v = Math.max(TIMING.cruise * speed, passDist / TIMING.maxPass);
+  const ta = TIMING.accel / speed;
+  const accelDist = (v * ta) / 2;
+  const panTime = accelDist >= panDist ? Math.sqrt((2 * panDist * ta) / v) : ta + (panDist - accelDist) / v;
+  return { v, ta, panDist, panTime, accelDist, passDist, trainLen };
+}
+
+/** Anzahl der Waggons, die beim Halt vollständig im Bild stehen. */
+export function visibleWagons({ n, width }) {
+  let nv = 0;
+  for (let i = 0; i < Math.max(n, 2); i++) if (STOP_X + LOCO.len + WAGON.gap + i * STEP + WAGON.len <= width - 4) nv++;
+  return Math.min(nv, n);
+}
+
+/** Dauer der Zugfahrt ab Ende des Countdowns (Einfahrt, Einsteigen, Abfahrt, Durchfahrt) in Sekunden. */
+export function estimateRide({ n, width = 1920, speed = 1 }) {
+  const nv = visibleWagons({ n, width });
+  const board = (width * 0.6) / (TIMING.walkSpeed * speed) + Math.min(TIMING.boardSpread, nv * TIMING.boardStagger) / speed + TIMING.jump / speed;
+  const leave = n > nv ? width / (TIMING.leaveSpeed * speed) + TIMING.leaveSpread / speed : 0;
+  const m = trainMotion({ n, width, speed });
+  return (TIMING.arrive + TIMING.settle) / speed + Math.max(n ? board : 3.5 / speed, leave) + (TIMING.afterBoard + TIMING.departWait) / speed + m.panTime + m.passDist / m.v + 1;
+}
+
 // Zeitplan in Sekunden bzw. Pixel/Sekunde bei Geschwindigkeit 1.0 (Einstellung teilt die Zeiten)
 export const TIMING = {
   preCountdown: 9,      // Vorphase ohne Live-Erfassung (Test/Warteschlange)
   arrive: 8.5,          // Einfahrt bis zum Halt
-  settle: 1.4,          // Halt, Druckluft, bevor das Einsteigen beginnt
-  walkSpeed: 200,       // Laufgeschwindigkeit zum Waggon
-  boardStagger: 0.55,   // Abstand zwischen zwei Einsteigenden
-  boardSpread: 5.5,     // maximale Staffelung bei vielen Einsteigenden
-  jump: 0.9,            // Sprung in den Waggon
-  leaveSpeed: 210,      // "hinten einsteigen": Laufen aus dem Bild
-  leaveSpread: 5,
-  afterBoard: 1.2,      // kurze Ruhe nach dem Einsteigen
+  settle: 0.9,          // Halt, Druckluft, bevor das Einsteigen beginnt
+  walkSpeed: 430,       // Laufgeschwindigkeit zum Waggon
+  boardStagger: 0.18,   // Abstand zwischen zwei Einsteigenden
+  boardSpread: 1.8,     // maximale Staffelung bei vielen Einsteigenden
+  jump: 0.55,           // Sprung in den Waggon
+  leaveSpeed: 450,      // "hinten einsteigen": Laufen aus dem Bild
+  leaveSpread: 1.6,
+  afterBoard: 0.6,      // kurze Ruhe nach dem Einsteigen
+  stationWalk: 180,     // Herumlaufen im Bahnhof während der Erfassung
   departWait: 3.2,      // Pfiff, Horn, Anfahren
   accel: 4.5,           // Beschleunigung bis Reisegeschwindigkeit
   cruise: 300,          // Reisegeschwindigkeit (px/s)
@@ -203,7 +234,7 @@ export class BandDirector {
       facing: fromLeft ? 1 : -1,
       phase: Math.random() * 10,
       walk: 0,
-      speed: rnd(150, 230),
+      speed: rnd(0.8, 1.3) * TIMING.stationWalk * (this.settings.animation?.speed || 1),
       nextMove: st.t + delay + rnd(0.6, 2.4),
       joinRank: (st.joinCount = (st.joinCount || 0) + 1),
       action: null,
@@ -234,34 +265,15 @@ export class BandDirector {
 
   /** Grobe Gesamtdauer (für die Sicherheits-Zeitüberschreitung des Servers). */
   _estimate(st) {
-    const sp = st.speed;
-    const nv = this._visibleWagons(st);
-    const board = (st.LW * 0.6) / (TIMING.walkSpeed * sp) + Math.min(TIMING.boardSpread, nv * TIMING.boardStagger) / sp + TIMING.jump / sp;
-    const leave = st.N > nv ? st.LW / (TIMING.leaveSpeed * sp) + TIMING.leaveSpread / sp : 0;
-    const { v, panTime } = this._motion(st);
-    const passDist = STOP_X + st.trainLen + 80;
-    return st.T.board0 + Math.max(board, leave) + (TIMING.afterBoard + TIMING.departWait) / sp + panTime + passDist / v + 1;
+    return st.T.arr0 + estimateRide({ n: st.N, width: st.LW, speed: st.speed });
   }
 
-  /** Reisegeschwindigkeit und Dauer des Kameraschwenks (Beschleunigen, dann gleichmäßig). */
   _motion(st) {
-    const sp = st.speed;
-    const panDist = st.LW + 260;
-    const passDist = STOP_X + st.trainLen + 80;
-    const v = Math.max(TIMING.cruise * sp, passDist / TIMING.maxPass);
-    const ta = TIMING.accel / sp;
-    const accelDist = (v * ta) / 2;
-    const panTime = accelDist >= panDist ? Math.sqrt((2 * panDist * ta) / v) : ta + (panDist - accelDist) / v;
-    return { v, ta, panDist, panTime, accelDist };
+    return trainMotion({ n: st.N, width: st.LW, speed: st.speed });
   }
 
   _visibleWagons(st) {
-    let nv = 0;
-    for (let i = 0; i < st.wagonCount; i++) {
-      const x = STOP_X + LOCO.len + WAGON.gap + i * st.step;
-      if (x + WAGON.len <= st.LW - 4) nv++;
-    }
-    return Math.min(nv, st.N);
+    return visibleWagons({ n: st.N, width: st.LW });
   }
 
   // ------------------------------------------------------------------------------------------
@@ -365,7 +377,7 @@ export class BandDirector {
 
     if (st.boardSched) {
       if (t > T.board1) once('whistle', () => au.whistle());
-      if (t > T.pan0 - 1.6) once('hissGo', () => au.hiss(0.1));
+      if (t > T.pan0 - 1.6) once('hissGo', () => au.hiss(0.05));
       if (t > T.pan0 - 1.4) once('hornGo', () => au.departureWhistle?.());
       if (t >= T.pan0 && t < T.pan1) {
         const m = st.mot;
@@ -386,7 +398,7 @@ export class BandDirector {
 
     st.worldSpeed = worldSpeed;
     st.trainDist += worldSpeed * dt;
-    au.setEngine(worldSpeed > 5 ? 1 : 0.45, throttle, worldSpeed);
+    au.setEngine(1, throttle, worldSpeed);
     au.rails(worldSpeed * dt, worldSpeed);
   }
 
@@ -473,7 +485,7 @@ export class BandDirector {
               // herumrennen
               f.tx = Math.min(st.LW - 60, Math.max(60, f.x + rnd(-420, 420)));
               f.state = 'run';
-              f.speed = rnd(120, 210);
+              f.speed = rnd(0.65, 1.15) * TIMING.stationWalk * st.speed;
             } else {
               f.action = r < 0.7 ? 'hop' : r < 0.85 ? 'wave' : 'chat';
               f.actionT = t;

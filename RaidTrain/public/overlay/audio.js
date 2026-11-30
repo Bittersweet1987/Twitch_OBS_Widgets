@@ -1,9 +1,9 @@
 // Klanggestaltung (WebAudio). Alle Geräusche werden live erzeugt und laufen durch einen gemeinsamen
 // Bahnhofshall, damit sie im selben "Raum" klingen:
 //  * Bahnhofsdurchsage: Dreiklang-Gong + Windows-Sprachausgabe mit Lautsprecher-Klangfarbe und Echo
-//  * Diesellok: Zündtakt-Brummen, Turbopfeifen beim Beschleunigen, Rollgeräusch abhängig vom Tempo
-//  * zweitöniges Drucklufthorn, Schienenstöße pro Drehgestell, Bremsquietschen, Druckluft
-//  * Pfeife des Fahrdienstleiters, dezente Umgebung (Vögel, Zikaden, Stimmengewirr)
+//  * Dampfpfeife, Schienenstöße pro Drehgestell, leises Bremsquietschen, Druckluft
+//  * Pfeife des Fahrdienstleiters, vereinzeltes Vogelzwitschern
+//  * kein Motorgeräusch und kein Dauerrauschen
 // Im Leerlauf läuft nichts – keine Dauerschleifen.
 
 function makeIR(ctx, seconds, decay, pre = 0.01) {
@@ -183,66 +183,10 @@ export class TrainAudio {
   }
 
   // --------------------------------------------------------------------------------- Diesellok
-  startEngine() {
-    if (!this._ensure() || this.engine) return;
-    const c = this.ctx;
-    const out = c.createGain();
-    out.gain.value = 0;
-    out.connect(this._bus(1, 0.15));
-    // Zündtakt: gefiltertes Rauschen, amplitudenmoduliert mit der Zündfrequenz
-    const n = c.createBufferSource(); n.buffer = this.noiseBuf; n.loop = true;
-    const nlp = c.createBiquadFilter(); nlp.type = 'lowpass'; nlp.frequency.value = 220; nlp.Q.value = 1.2;
-    const am = c.createGain(); am.gain.value = 0.45;
-    const fire = c.createOscillator(); fire.type = 'square'; fire.frequency.value = 14;
-    const fireDepth = c.createGain(); fireDepth.gain.value = 0.4;
-    fire.connect(fireDepth).connect(am.gain);
-    n.connect(nlp).connect(am).connect(out);
-    // Grundbrummen des Motors
-    const body = c.createOscillator(); body.type = 'sawtooth'; body.frequency.value = 28;
-    const blp = c.createBiquadFilter(); blp.type = 'lowpass'; blp.frequency.value = 110;
-    const bg = c.createGain(); bg.gain.value = 0.35;
-    body.connect(blp).connect(bg).connect(out);
-    // Turbolader (leises Pfeifen, steigt mit der Last)
-    const turbo = c.createOscillator(); turbo.type = 'sine'; turbo.frequency.value = 1100;
-    const tg = c.createGain(); tg.gain.value = 0;
-    turbo.connect(tg).connect(out);
-    // Rollgeräusch der Räder
-    const r = c.createBufferSource(); r.buffer = this.noiseBuf; r.loop = true;
-    const rlp = c.createBiquadFilter(); rlp.type = 'lowpass'; rlp.frequency.value = 300;
-    const rg = c.createGain(); rg.gain.value = 0;
-    r.connect(rlp).connect(rg).connect(this._bus(1, 0.1));
-    const t = c.currentTime;
-    [n, fire, body, turbo, r].forEach((s) => s.start(t, s === n || s === r ? Math.random() : undefined));
-    this.engine = { out, fire, body, blp, turbo, tg, nlp, rg, rlp, nodes: [n, fire, body, turbo, r] };
-  }
-
-  /** level 0..1 Lautstärke, throttle 0..1 Last, speed Pixel/s (für Rollgeräusch). */
-  setEngine(level, throttle, speed = 0) {
-    if (!this.engine) return;
-    const t = this.now;
-    const e = this.engine;
-    e.out.gain.setTargetAtTime(0.5 * level, t, 0.4);
-    e.fire.frequency.setTargetAtTime(12 + throttle * 16, t, 0.6);
-    e.body.frequency.setTargetAtTime(26 + throttle * 22, t, 0.6);
-    e.nlp.frequency.setTargetAtTime(200 + throttle * 260, t, 0.6);
-    e.blp.frequency.setTargetAtTime(100 + throttle * 120, t, 0.6);
-    e.turbo.frequency.setTargetAtTime(1000 + throttle * 1500, t, 0.8);
-    e.tg.gain.setTargetAtTime(0.004 + throttle * throttle * 0.018, t, 0.8);
-    const sv = Math.min(1, speed / 600);
-    e.rg.gain.setTargetAtTime(sv * 0.22, t, 0.3);
-    e.rlp.frequency.setTargetAtTime(250 + sv * 900, t, 0.3);
-  }
-
-  stopEngine() {
-    if (!this.engine) return;
-    const e = this.engine;
-    this.engine = null;
-    const t = this.now;
-    e.out.gain.cancelScheduledValues(t);
-    e.out.gain.setTargetAtTime(0, t, 0.4);
-    e.rg.gain.setTargetAtTime(0, t, 0.3);
-    for (const s of e.nodes) { try { s.stop(t + 2); } catch { /* egal */ } }
-  }
+  // Bewusst kein Motorgeräusch (Wunsch des Streamers): Die Methoden bleiben als leere Hüllen bestehen.
+  startEngine() {}
+  setEngine() {}
+  stopEngine() {}
 
   /** Schienenstöße: metallischer Doppelschlag je Drehgestell. */
   rails(deltaDist, speed) {
@@ -332,7 +276,7 @@ export class TrainAudio {
     const c = this.ctx;
     const t = this.now;
     const bus = this._bus(0.7, 0.4);
-    for (const [f, g] of [[2380, 0.022], [3570, 0.012], [2410, 0.016]]) {
+    for (const [f, g] of [[2380, 0.012], [2410, 0.008]]) {
       const o = c.createOscillator();
       o.frequency.setValueAtTime(f, t);
       o.frequency.linearRampToValueAtTime(f * 0.94, t + dur);
@@ -347,11 +291,10 @@ export class TrainAudio {
       o.connect(gn).connect(bus);
       o.start(t); vib.start(t); o.stop(t + dur + 0.1); vib.stop(t + dur + 0.1);
     }
-    this._noise({ t, dur, type: 'bandpass', freq: 4200, q: 0.7, gain: 0.03, attack: 0.6, decay: dur, dest: bus });
   }
 
   /** Druckluft ablassen ("Pschhh") beim Halt und vor der Abfahrt. */
-  hiss(gain = 0.16) {
+  hiss(gain = 0.08) {
     if (!this._ensure()) return;
     const bus = this._bus(0.9, 0.35);
     this._noise({ dur: 1.6, type: 'highpass', freq: 1800, q: 0.6, gain, attack: 0.03, decay: 1.5, dest: bus });
@@ -389,13 +332,9 @@ export class TrainAudio {
     this._noise({ t, dur: 0.08, freq: 1400, q: 2, gain: 0.05, decay: 0.07, dest: bus });
   }
 
-  step() {
-    if (!this.ctx || !this.enabled) return;
-    const t = this.now;
-    if (t - this.lastStep < 0.09) return;
-    this.lastStep = t;
-    this._noise({ t, dur: 0.05, freq: 500 + Math.random() * 400, q: 1.5, gain: 0.025 + Math.random() * 0.015, decay: 0.045, dest: this._bus(0.6, 0.1) });
-  }
+  /** Schritte sind bewusst stumm: viele gleichzeitige Schritte ergäben ein Rauschen. */
+  step() {}
+
 
   // ------------------------------------------------------------------------------------ Umgebung
   /** Dezente Umgebung: nur vereinzeltes Vogelzwitschern – kein Dauerrauschen. */

@@ -209,3 +209,6 @@ input[type=range] { accent-color: var(--accent); }
   .row { flex-direction: column; align-items: stretch; }
 }
 .panel-foot > .btn:last-child { margin-left: auto; }
+
+.speed-info { color: var(--text); margin-top: 6px; }
+.speed-info b { color: var(--accent-hi); }

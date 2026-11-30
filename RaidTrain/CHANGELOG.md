@@ -2,6 +2,12 @@
 
 Versionsschema `x.y.z`: Jedes Update erhöht `z`. `y` und `x` werden nur auf ausdrückliche Anweisung erhöht.
 
+## 1.0.4
+- Kein Motorgeräusch mehr – auch kein Brummen oder Pfeifen während der Fahrt.
+- Kein Rauschen mehr beim Einsteigen (die vielen gleichzeitigen Schrittgeräusche sind entfernt, Druckluft leiser, Bremsen leiser).
+- Einsteigen geht deutlich schneller.
+- Tempo-Einstellung: zeigt jetzt live, wie lange die Zugfahrt dauert (bei 10, 25 und 100 Fahrgästen). Das Tempo steuert auch das Herumlaufen im Bahnhof und gilt ab dem nächsten Raid.
+
 ## 1.0.3
 - Keine Thai-Schrift mehr: Das Stationsschild zeigt nur noch den Bahnhofsnamen. Die Einstellung heißt jetzt einfach „Bahnhofsname“, das Feld für den Thai-Namen entfällt.
 - Kein Grundrauschen mehr: Die dauerhafte Geräuschkulisse (Stimmengewirr, Zikaden) ist entfernt, der Motor ist im Stand leiser.
