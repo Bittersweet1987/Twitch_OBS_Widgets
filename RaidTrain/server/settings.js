@@ -25,7 +25,6 @@ export const DEFAULT_SETTINGS = Object.freeze({
     showLeaderName: true,
     showParticipantNames: true,
     background: 'scene', // 'scene' = komplette Illustration, 'transparent' = nur Bahnsteig, Gleis & Zug
-    stationNameTh: 'ชุมทางเรด',
     stationNameEn: 'RAID JUNCTION',
   },
   audio: {
@@ -89,7 +88,6 @@ export function sanitizeSettings(input, base = DEFAULT_SETTINGS) {
       showLeaderName: bool(a.showLeaderName, base.animation.showLeaderName),
       showParticipantNames: bool(a.showParticipantNames, base.animation.showParticipantNames),
       background: a.background === 'transparent' ? 'transparent' : (a.background === 'scene' ? 'scene' : base.animation.background),
-      stationNameTh: str(a.stationNameTh, base.animation.stationNameTh, 24) || DEFAULT_SETTINGS.animation.stationNameTh,
       stationNameEn: str(a.stationNameEn, base.animation.stationNameEn, 24) || DEFAULT_SETTINGS.animation.stationNameEn,
     },
     audio: {

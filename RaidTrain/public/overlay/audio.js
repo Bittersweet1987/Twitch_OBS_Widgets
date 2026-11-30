@@ -263,41 +263,67 @@ export class TrainAudio {
     }
   }
 
-  /** Zweitöniges Drucklufthorn. distant = aus der Ferne (gedämpft, viel Hall). */
-  horn(distant = false, len = 1.2) {
+  /**
+   * Dampfpfeife (Dreiklang wie bei klassischen Dampfloks): luftiger, singender Ton mit
+   * Druckaufbau am Anfang und absinkender Tonhöhe beim Abklingen.
+   * distant = aus der Ferne (gedämpft, viel Hall); delay = Startverzögerung in Sekunden.
+   */
+  horn(distant = false, len = 1.2, delay = 0) {
     if (!this._ensure()) return;
     const c = this.ctx;
-    const t = this.now;
-    const bus = distant ? this._bus(0.35, 1.0) : this._bus(0.9, 0.5);
-    const f1 = c.createBiquadFilter(); f1.type = 'bandpass'; f1.frequency.value = 650; f1.Q.value = 1.1;
-    const f2 = c.createBiquadFilter(); f2.type = 'bandpass'; f2.frequency.value = 1500; f2.Q.value = 1.6;
-    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = distant ? 900 : 3200;
+    const t = this.now + delay;
+    const bus = distant ? this._bus(0.3, 1.0) : this._bus(0.75, 0.6);
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = distant ? 1800 : 6000;
     const env = c.createGain();
-    const peak = distant ? 0.22 : 0.38;
+    const peak = distant ? 0.5 : 0.85;
     env.gain.setValueAtTime(0.0001, t);
-    env.gain.exponentialRampToValueAtTime(peak, t + 0.09);
+    env.gain.exponentialRampToValueAtTime(peak * 0.6, t + 0.05);
+    env.gain.exponentialRampToValueAtTime(peak, t + 0.18);
     env.gain.setValueAtTime(peak, t + len);
-    env.gain.exponentialRampToValueAtTime(0.0001, t + len + 0.35);
-    const mix = c.createGain();
-    mix.connect(f1).connect(lp);
-    mix.connect(f2).connect(lp);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + len + 0.45);
     lp.connect(env).connect(bus);
-    for (const f of [233.1, 277.2]) {
-      for (const [type, det, g] of [['sawtooth', -6, 0.5], ['square', 5, 0.25]]) {
-        const o = c.createOscillator();
-        o.type = type;
-        o.detune.value = det;
-        // Druckaufbau am Anfang, leichtes Absinken am Ende
-        o.frequency.setValueAtTime(f * 0.93, t);
-        o.frequency.exponentialRampToValueAtTime(f, t + 0.14);
-        o.frequency.setValueAtTime(f, t + len);
-        o.frequency.exponentialRampToValueAtTime(f * 0.96, t + len + 0.3);
-        const og = c.createGain(); og.gain.value = g;
-        o.connect(og).connect(mix);
-        o.start(t); o.stop(t + len + 0.4);
-      }
+    // gemeinsames, leichtes Vibrato (Dampfdruck schwankt)
+    const vib = c.createOscillator(); vib.frequency.value = 5.5;
+    const vibAmt = c.createGain(); vibAmt.gain.value = 3;
+    vib.connect(vibAmt);
+    const stop = t + len + 0.5;
+    for (const [f, g] of [[440, 0.11], [523.3, 0.09], [659.3, 0.07]]) {
+      // Grundton (sinusartig, "pfeifend")
+      const o = c.createOscillator();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(f * 0.88, t);
+      o.frequency.exponentialRampToValueAtTime(f, t + 0.2);
+      o.frequency.setValueAtTime(f, t + len);
+      o.frequency.exponentialRampToValueAtTime(f * 0.93, t + len + 0.45);
+      vibAmt.connect(o.detune);
+      const og = c.createGain(); og.gain.value = g;
+      o.connect(og).connect(lp);
+      // leiser Oberton
+      const o2 = c.createOscillator();
+      o2.type = 'triangle';
+      o2.frequency.setValueAtTime(f * 2 * 0.88, t);
+      o2.frequency.exponentialRampToValueAtTime(f * 2, t + 0.2);
+      o2.frequency.setValueAtTime(f * 2, t + len);
+      o2.frequency.exponentialRampToValueAtTime(f * 2 * 0.93, t + len + 0.45);
+      const og2 = c.createGain(); og2.gain.value = g * 0.18;
+      o2.connect(og2).connect(lp);
+      // Luftanteil: schmalbandiges Rauschen genau auf der Tonhöhe
+      const n = c.createBufferSource(); n.buffer = this.noiseBuf; n.loop = true;
+      const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = 18;
+      const ng = c.createGain(); ng.gain.value = g * 2.2;
+      n.connect(bp).connect(ng).connect(lp);
+      o.start(t); o2.start(t); n.start(t, Math.random());
+      o.stop(stop); o2.stop(stop); n.stop(stop);
     }
-    this._noise({ t, dur: len + 0.2, freq: 1200, q: 0.8, gain: distant ? 0.01 : 0.03, attack: 0.05, decay: len + 0.2, dest: bus });
+    vib.start(t); vib.stop(stop);
+    // Dampfzischen beim Öffnen des Ventils
+    this._noise({ t, dur: len + 0.4, type: 'highpass', freq: 3000, gain: distant ? 0.008 : 0.025, attack: 0.03, decay: len + 0.4, dest: bus });
+  }
+
+  /** Abfahrtssignal: kurz – lang. */
+  departureWhistle() {
+    this.horn(false, 0.35, 0);
+    this.horn(false, 1.3, 0.75);
   }
 
   /** Bremsquietschen kurz vor dem Halt. */
@@ -372,31 +398,14 @@ export class TrainAudio {
   }
 
   // ------------------------------------------------------------------------------------ Umgebung
+  /** Dezente Umgebung: nur vereinzeltes Vogelzwitschern – kein Dauerrauschen. */
   startAmbience() {
     if (!this._ensure() || this.amb) return;
     const c = this.ctx;
     const out = c.createGain();
-    out.gain.value = 0;
-    out.gain.setTargetAtTime(1, c.currentTime, 0.8);
+    out.gain.value = 1;
     out.connect(this._bus(1, 0.3));
-    // Stimmengewirr
-    const n = c.createBufferSource(); n.buffer = this.noiseBuf; n.loop = true;
-    const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 550; f.Q.value = 0.9;
-    const lfo = c.createOscillator(); lfo.frequency.value = 0.7;
-    const lg = c.createGain(); lg.gain.value = 0.006;
-    const g = c.createGain(); g.gain.value = 0.014;
-    lfo.connect(lg).connect(g.gain);
-    n.connect(f).connect(g).connect(out);
-    // Zikaden
-    const cz = c.createBufferSource(); cz.buffer = this.noiseBuf; cz.loop = true;
-    const czf = c.createBiquadFilter(); czf.type = 'bandpass'; czf.frequency.value = 5400; czf.Q.value = 9;
-    const czg = c.createGain(); czg.gain.value = 0;
-    const czl = c.createOscillator(); czl.frequency.value = 42;
-    const czlg = c.createGain(); czlg.gain.value = 0.01;
-    czl.connect(czlg).connect(czg.gain);
-    cz.connect(czf).connect(czg).connect(out);
-    [n, lfo, cz, czl].forEach((s) => s.start());
-    this.amb = { out, nodes: [n, lfo, cz, czl], birdTimer: setInterval(() => this._bird(out), 1900) };
+    this.amb = { out, nodes: [], birdTimer: setInterval(() => this._bird(out), 2600) };
   }
 
   _bird(out) {

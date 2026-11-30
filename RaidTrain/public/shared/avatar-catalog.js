@@ -222,9 +222,9 @@ export class AvatarPool {
   }
 }
 
-/** Avatar des Raidleaders: immer gleich für denselben Kanal, dazu Lokführer-Mütze. */
-export function leaderAvatar(userKey) {
-  const r = rng(hashString(String(userKey || 'raidleader')));
+/** Avatar des Raidleaders (Lokführer-Mütze). Ohne Schlüssel bei jedem Aufruf zufällig. */
+export function leaderAvatar(userKey = null) {
+  const r = rng(userKey == null ? Math.floor(Math.random() * 2 ** 32) : hashString(String(userKey)));
   const base = r() < 0.5 ? recolor(pick(r, PRESETS), r) : randomSpec(r);
   return normalizeSpec({
     ...base,

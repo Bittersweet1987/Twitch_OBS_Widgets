@@ -146,7 +146,6 @@ function drawPelvis(ctx, s, m) {
     ctx.fillStyle = s.bottomColor;
     ctx.font = 'bold 4.3px Tahoma, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('มวยไทย', 0, m.hipY - 2.4);
   }
 }
 

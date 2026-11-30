@@ -10,14 +10,14 @@
 import { buildAvatar, releaseAvatar, drawFigure } from './avatar-render.js';
 import {
   RAIL, LOCO, WAGON, PLATFORM_Y, PASSENGER_SCALE, LEADER_SCALE,
-  drawTrack, drawStationWide, drawClock, drawLoco, drawWagon, drawTrackside, nameTag, setStationNames,
+  drawTrack, drawStationWide, drawClock, drawLoco, drawWagon, drawTrackside, nameTag, setStationName,
 } from './strip.js';
 import { makeCanvas, clamp01, easeInOut, lerp, outlinedText, rr, fs, OUTLINE, UI_FONT, THAI_FONT } from './gfx.js';
 
 const H = 1080;
 const BAND_TOP = 590;
 const STOP_X = 60;
-const BUBBLES = ['สวัสดี!', 'Hype!', 'Choo choo!', 'Yay!', '♥', 'Zug!', '555', 'ไปกัน!', 'Hallo!', 'Wuhu!', 'Raid!'];
+const BUBBLES = ['Hallo!', 'Hype!', 'Choo choo!', 'Yay!', '♥', 'Zug!', 'Los geht’s!', 'Wuhu!', 'Raid!', 'Hi!'];
 const TRACKSIDE = ['palm', 'km', 'banana', 'signal', 'palm', 'km', 'palm', 'banana'];
 const MUTE = new Proxy({}, { get: () => () => {} });
 
@@ -56,7 +56,7 @@ export class BandDirector {
     this.settings = s;
     this.audio.configure(s.audio || {});
     const a = s.animation || {};
-    setStationNames(a.stationNameTh || 'ชุมทางเรด', a.stationNameEn || 'RAID JUNCTION');
+    setStationName(a.stationNameEn || 'RAID JUNCTION');
   }
 
   get busy() { return !!this.st; }
@@ -349,7 +349,7 @@ export class BandDirector {
     if (t < T.arr0) {
       st.trainX = st.LW + 120;
     } else if (t < T.arr1) {
-      once('arrive', () => { au.startEngine(); au.horn(true, 1.4); });
+      once('arrive', () => { au.startEngine(); au.horn(true, 1.8); });
       const u = (t - T.arr0) / (T.arr1 - T.arr0);
       const D = st.LW + 120 - STOP_X;
       st.trainX = STOP_X + D * (1 - u) ** 2;
@@ -366,7 +366,7 @@ export class BandDirector {
     if (st.boardSched) {
       if (t > T.board1) once('whistle', () => au.whistle());
       if (t > T.pan0 - 1.6) once('hissGo', () => au.hiss(0.1));
-      if (t > T.pan0 - 0.6) once('hornGo', () => au.horn(false, 1.1));
+      if (t > T.pan0 - 1.4) once('hornGo', () => au.departureWhistle?.());
       if (t >= T.pan0 && t < T.pan1) {
         const m = st.mot;
         const tt = t - T.pan0;
@@ -386,7 +386,7 @@ export class BandDirector {
 
     st.worldSpeed = worldSpeed;
     st.trainDist += worldSpeed * dt;
-    au.setEngine(1, throttle, worldSpeed);
+    au.setEngine(worldSpeed > 5 ? 1 : 0.45, throttle, worldSpeed);
     au.rails(worldSpeed * dt, worldSpeed);
   }
 

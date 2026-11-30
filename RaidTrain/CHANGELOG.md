@@ -2,6 +2,12 @@
 
 Versionsschema `x.y.z`: Jedes Update erhöht `z`. `y` und `x` werden nur auf ausdrückliche Anweisung erhöht.
 
+## 1.0.3
+- Keine Thai-Schrift mehr: Das Stationsschild zeigt nur noch den Bahnhofsnamen. Die Einstellung heißt jetzt einfach „Bahnhofsname“, das Feld für den Thai-Namen entfällt.
+- Kein Grundrauschen mehr: Die dauerhafte Geräuschkulisse (Stimmengewirr, Zikaden) ist entfernt, der Motor ist im Stand leiser.
+- Dampfpfeife statt Dieselhorn: Bei der Einfahrt pfeift der Zug aus der Ferne, bei der Abfahrt kurz und lang.
+- Der Lokführer sieht bei jedem Raid anders aus.
+
 ## 1.0.2
 - Behoben: Belegte ein anderes Programm Port 4580, zeigte die App dessen Seite an und meldete danach nur „Port belegt“. Die App lädt jetzt ausschließlich ihren eigenen Server und nennt in der Meldung das Programm, das den Port blockiert (Name und PID).
 

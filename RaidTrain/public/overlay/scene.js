@@ -27,14 +27,13 @@ function prng(seed) {
 
 export class Scene {
   /**
-   * @param {object} o { width (logisch), pxScale (Gerätepixel pro logischem Pixel), mode: 'scene'|'transparent', stationTh, stationEn }
+   * @param {object} o { width (logisch), pxScale (Gerätepixel pro logischem Pixel), mode: 'scene'|'transparent', stationName }
    */
   constructor(o) {
     this.W = o.width;
     this.k = o.pxScale;
     this.mode = o.mode;
-    this.stationTh = o.stationTh;
-    this.stationEn = o.stationEn;
+    this.stationName = o.stationName;
     this.full = o.mode !== 'transparent';
     this.fans = [];
     this.props = [];
@@ -304,7 +303,6 @@ export class Scene {
     ctx.fillStyle = C.maroon;
     ctx.font = `700 22px ${THAI_FONT}`;
     ctx.textAlign = 'center';
-    ctx.fillText(`สถานีรถไฟ${this.stationTh}`, w / 2, -h + 22);
     ctx.restore();
   }
 
@@ -397,7 +395,6 @@ export class Scene {
     ctx.fillStyle = '#fff';
     ctx.font = `800 13px ${THAI_FONT}`;
     ctx.textAlign = 'center';
-    ctx.fillText('ตุ๊กตุ๊ก', -6, -42);
     ctx.restore();
   }
 
@@ -567,31 +564,26 @@ export class Scene {
     ctx.fillStyle = '#c4392e';
     ctx.font = `800 15px ${THAI_FONT}`;
     ctx.textAlign = 'center';
-    ctx.fillText('ไก่ย่าง', 0, -40);
     ctx.fillStyle = OUTLINE;
     for (const wx of [-50, 50]) { ctx.beginPath(); circle(ctx, wx, -12, 12); ctx.fill(); ctx.beginPath(); circle(ctx, wx, -12, 4); ctx.fillStyle = '#aaa'; ctx.fill(); ctx.fillStyle = OUTLINE; }
     ctx.restore();
   }
 
   stationSignBoard(ctx, x, y, w, h) {
-    // Stationsschild im Stil der thailändischen Staatsbahn: weiß, Thai groß, Englisch darunter,
-    // Nachbarbahnhöfe links/rechts.
+    // Stationsschild: nur der frei wählbare Bahnhofsname (passt sich der Breite an)
     ctx.beginPath(); rr(ctx, x, y, w, h, 6); fs(ctx, '#fdfcf7', 3);
     ctx.beginPath(); rr(ctx, x + 6, y + 6, w - 12, h - 12, 4); ctx.strokeStyle = '#2d3e8e'; ctx.lineWidth = 2.5; ctx.stroke();
     ctx.fillStyle = '#1d2233';
     ctx.textAlign = 'center';
-    ctx.font = `700 ${h * 0.34}px ${THAI_FONT}`;
-    ctx.fillText(this.stationTh, x + w / 2, y + h * 0.43);
-    ctx.font = `800 ${h * 0.17}px ${UI_FONT}`;
-    ctx.fillText(this.stationEn, x + w / 2, y + h * 0.64);
-    ctx.fillStyle = '#d9483b';
-    ctx.fillRect(x + 10, y + h * 0.72, w - 20, 2.5);
-    ctx.fillStyle = '#1d2233';
-    ctx.font = `600 ${h * 0.12}px ${THAI_FONT}`;
-    ctx.textAlign = 'left';
-    ctx.fillText('◀ กรุงเทพฯ  Bangkok', x + 14, y + h * 0.88);
-    ctx.textAlign = 'right';
-    ctx.fillText('Chiang Mai  เชียงใหม่ ▶', x + w - 14, y + h * 0.88);
+    ctx.textBaseline = 'middle';
+    const name = String(this.stationName || 'RAID JUNCTION');
+    let size = h * 0.36;
+    ctx.font = `800 ${size}px ${UI_FONT}`;
+    const maxW = w - 26;
+    const tw = ctx.measureText(name).width;
+    if (tw > maxW) { size *= maxW / tw; ctx.font = `800 ${size}px ${UI_FONT}`; }
+    ctx.fillText(name, x + w / 2, y + h * 0.5);
+    ctx.textBaseline = 'alphabetic';
   }
 
   standingSign(ctx, x, y) {

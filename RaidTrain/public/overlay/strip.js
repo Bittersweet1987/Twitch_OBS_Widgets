@@ -18,11 +18,10 @@ const WIN = '#3a3341';
 
 // Szenen-Hilfen wiederverwenden (Thai-Dach, Palmen, Schild)
 const S = Object.create(Scene.prototype);
-export function setStationNames(th, en) {
-  S.stationTh = th;
-  S.stationEn = en;
+export function setStationName(name) {
+  S.stationName = name;
 }
-setStationNames('ชุมทางเรด', 'RAID JUNCTION');
+setStationName('RAID JUNCTION');
 
 function wheel(ctx, x, y, r, rot) {
   ctx.beginPath(); circle(ctx, x, y, r); fs(ctx, '#2f3037', 2.2);
@@ -127,7 +126,6 @@ export function drawClock(ctx, W, frac, secs, t) {
   ctx.restore();
   // Beschriftung
   outlinedText(ctx, secs > 0 ? 'Zug kommt in' : 'Zug fährt ein!', x, y - r - 18, { size: 18, color: '#ffffff', lw: 5, weight: 800 });
-  outlinedText(ctx, 'รถไฟกำลังมา', x, y - r - 38, { size: 15, color: '#ffd34d', lw: 4, weight: 700, font: THAI_FONT });
 }
 
 /** Landschaft hinter dem Bahnhof (sichtbar, wenn die Kamera mit dem Zug mitfährt). */
@@ -138,7 +136,7 @@ export function drawTrackside(ctx, x, kind, label = '') {
   else if (kind === 'km') {
     ctx.beginPath(); rr(ctx, x - 14, RAIL - 40, 28, 34, 3); fs(ctx, '#fdfcf7', 2);
     ctx.fillStyle = '#1d2233'; ctx.font = `800 12px ${UI_FONT}`; ctx.textAlign = 'center';
-    ctx.fillText('กม.', x, RAIL - 26); ctx.fillText(String(label), x, RAIL - 12);
+    ctx.fillText('km', x, RAIL - 26); ctx.fillText(String(label), x, RAIL - 12);
   }
 }
 
@@ -228,7 +226,6 @@ export function drawLoco(ctx, x, { t = 0, rot = 0, leaderAv, leaderName, subtitl
   ctx.font = `800 20px ${UI_FONT}`;
   ctx.fillText('4019', 262, L.belt + 30);
   ctx.font = `700 15px ${THAI_FONT}`;
-  ctx.fillText('รถไฟเรด', 196, L.belt + 29);
   ctx.beginPath(); circle(ctx, 140, L.belt + 23, 11); fs(ctx, STRIPE, 1.8);
   ctx.beginPath(); circle(ctx, 140, L.belt + 23, 4); fs(ctx, RED, 1.2);
   for (const d of [-1, 1]) { ctx.beginPath(); ctx.moveTo(140 + d * 9, L.belt + 20); ctx.quadraticCurveTo(140 + d * 22, L.belt + 12, 140 + d * 28, L.belt + 17); ctx.quadraticCurveTo(140 + d * 20, L.belt + 24, 140 + d * 9, L.belt + 26); fs(ctx, STRIPE, 1.4); }
@@ -298,7 +295,7 @@ export function drawWagon(ctx, x, { rot = 0, occupant = null, t = 0, idx = 0, sh
   ctx.beginPath(); rr(ctx, x + 2, Wg.rim, len - 4, Wg.bot - Wg.rim, 5); fs(ctx, null, 2.4);
   ctx.beginPath(); rr(ctx, x + len / 2 - 26, Wg.rim + 16, 52, 16, 3); fs(ctx, CREAM, 1.6);
   ctx.fillStyle = '#5a1f1f'; ctx.font = `700 11px ${THAI_FONT}`; ctx.textAlign = 'center';
-  ctx.fillText(`ขบส. ${String(101 + idx)}`, x + len / 2, Wg.rim + 28);
+  ctx.fillText(String(101 + idx), x + len / 2, Wg.rim + 28);
   // Name über dem Kopf (wie in den Beispielen: Chatfarbe, dicke Kontur)
   if (occupant?.av && showName && occupant.name) {
     const topY = Wg.rim - 8 + (occupant.av.m.top - occupant.av.m.shoulderY) * PASSENGER_SCALE - 12;

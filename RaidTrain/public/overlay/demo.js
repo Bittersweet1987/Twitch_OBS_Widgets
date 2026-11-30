@@ -14,7 +14,7 @@ export function demoRaid(n) {
     id: `demo_${Date.now()}`,
     test: true,
     viewers: n * 3,
-    leader: { id: 'demo-leader', login: 'demoraider', name: 'DemoRaider', avatar: leaderAvatar('demo-leader') },
+    leader: { id: 'demo-leader', login: 'demoraider', name: 'DemoRaider', avatar: leaderAvatar() },
     participants: assignAvatars(users),
   };
 }

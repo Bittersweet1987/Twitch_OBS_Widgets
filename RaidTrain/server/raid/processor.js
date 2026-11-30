@@ -46,7 +46,7 @@ export class RaidProcessor extends EventEmitter {
     const meta = this.meta.get(v.id) || {};
     this.meta.set(v.id, meta);
     meta.pool = new AvatarPool();
-    meta.leaderAvatar = leaderAvatar(v.leader.id || v.leader.login);
+    meta.leaderAvatar = leaderAvatar(); // bei jedem Raid ein anderer Lokführer
     meta.gather = this._wantsGather(meta);
     if (this.announce && !meta.skipAnimation) {
       meta.announceP = Promise.resolve(this.announce(v.leader.name)).catch(() => null);
@@ -150,7 +150,7 @@ export class RaidProcessor extends EventEmitter {
       test: !!res.test,
       viewers: res.viewers,
       windowSeconds: res.windowSeconds,
-      leader: { ...res.leader, avatar: meta.leaderAvatar || leaderAvatar(res.leader.id || res.leader.login) },
+      leader: { ...res.leader, avatar: meta.leaderAvatar || leaderAvatar() },
       participants,
       capturedAt: Date.now(),
     };

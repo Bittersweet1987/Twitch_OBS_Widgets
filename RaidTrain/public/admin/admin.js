@@ -70,7 +70,6 @@ function fillForm(s) {
   $('showLeaderName').checked = s.animation.showLeaderName;
   $('showParticipantNames').checked = s.animation.showParticipantNames;
   $('background').value = s.animation.background;
-  setVal('stationNameTh', s.animation.stationNameTh);
   setVal('stationNameEn', s.animation.stationNameEn);
   $('audioEnabled').checked = s.audio.enabled;
   $('volume').value = s.audio.volume;
@@ -108,7 +107,6 @@ function readForm() {
       showLeaderName: $('showLeaderName').checked,
       showParticipantNames: $('showParticipantNames').checked,
       background: $('background').value,
-      stationNameTh: $('stationNameTh').value,
       stationNameEn: $('stationNameEn').value,
     },
     audio: { enabled: $('audioEnabled').checked, volume: Number($('volume').value), announcement: $('announcement').checked, announcementText: $('announcementText').value },
